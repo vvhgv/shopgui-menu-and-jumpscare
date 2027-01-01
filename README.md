@@ -6,4 +6,4 @@
 
 `horror-game/video.mp4` is a one-minute cartoon about making it. Its sources are in `video/`. To make it again, serve the repository root on port 8124, then in `video/` run `voices.py`, `capture.js` (with `menu`, `build` and `game`), `sound.js`, `mix.py` and `render.js`, and join the frames and `work/mix.wav` with ffmpeg.
 
-Voices: Piper `bryce` and `john` (public domain). 3D: three.js 0.149 (MIT).
+Voices: Kokoro v0.19 `am_michael` and `bm_lewis` (Apache 2.0). 3D: three.js 0.149 (MIT).

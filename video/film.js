@@ -88,7 +88,7 @@ function screen(t) {
   if (after) { if (IMG.title) g.drawImage(IMG.title, 0, 38, 680, 382); g.fillStyle = '#0009'; g.fillRect(0, 38, 680, 382); g.font = '64px "Pirata One"'; g.textAlign = 'center'; g.fillStyle = '#e9dfcc'; g.fillText('It found you', 340, 112); g.textAlign = 'left'; }
   const up = ease((t - 3.2) / .5); g.save(); g.beginPath(); g.rect(0, 38, 680, 340); g.clip(); g.translate(340, 352 + (1 - pop((t - 3.2) / .7)) * 330 * (t < 4.2 ? 1 : 0)); if (after) g.scale(.72, .72);
   if (t > 3.1) buddy(t, { wave: t < 6 || after && t < 55 ? 1 : 0, hop: t > 22.2 && t < 23.1 ? abs(sin((t - 22.2) * 7)) * 30 : 0, happy: t > 22 && t < 24 || after && !talking('cl', t), lk: t > 7.9 && t < 11.2 || after ? -9 : 0 }); g.restore();
-  if (t > 11.4 && t < 15.6) [[12.5, 0, 100, 130], [13.6, 1, 580, 130], [14.65, 2, 100, 280]].forEach(([s, i, x, y]) => { if (t > s) icon(i, x, y + sin(t * 3 + i) * 5, pop((t - s) / .4)); });
+  if (t > 11.4 && t < 15.6) [[12.2, 0, 100, 130], [13.0, 1, 580, 130], [13.85, 2, 100, 280]].forEach(([s, i, x, y]) => { if (t > s) icon(i, x, y + sin(t * 3 + i) * 5, pop((t - s) / .4)); });
   const P = t < 7.9 ? [1, 'How do I build a game with AI?'] : t < 15.7 ? [8.2, 'How? You\'re just an AI!'] : t < 51 ? [16.4, 'Build me a horror game'] : [56.1, 'Build me another one'];
   g.fillStyle = '#0e0c13'; g.fillRect(0, 372, 680, 48); g.font = '400 21px "JetBrains Mono"'; g.fillStyle = '#e07a4f'; g.fillText('>', 20, 403); g.fillStyle = '#f2ecdf'; const s = P[1].slice(0, max(0, floor((t - P[0]) * 15))); g.fillText(s, 44, 403); if (t % .9 < .5) g.fillRect(46 + g.measureText(s).width, 386, 11, 22);
   if (t < 23.1) { const [x, y] = mouseAt(t); pointer(400 + (x - 1172) * 6, 200 + (y - 914) * 9, 1.05); }
