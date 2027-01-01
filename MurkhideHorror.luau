@@ -28,6 +28,7 @@ local playEvent = ReplicatedStorage:WaitForChild("MurkhidePlay")
 local scareEvent = ReplicatedStorage:WaitForChild("MurkhideScare")
 local Sculptor = require(ReplicatedStorage:WaitForChild("MurkhideSculptor"))
 local Scares = require(ReplicatedStorage:WaitForChild("MurkhideScares"))
+local Sounds = require(ReplicatedStorage:WaitForChild("MurkhideSounds"))
 local monster = workspace:WaitForChild("Murkhide")
 local monsterRoot = monster:WaitForChild("Root")
 
@@ -61,7 +62,7 @@ end
 local master = make("SoundGroup", { Name = "Murkhide", Volume = VOLUME }, SoundService)
 local function sound(file, speed, volume, fx, parent)
 	local s = make("Sound", {
-		SoundId = "rbxasset://sounds/" .. file,
+		SoundId = string.find(file, "://", 1, true) and file or "rbxasset://sounds/" .. file,
 		PlaybackSpeed = speed,
 		Volume = volume,
 		SoundGroup = master,
@@ -81,7 +82,24 @@ local function play(...)
 	Debris:AddItem(s, 12)
 	return s
 end
+-- our own recording of a sound, as a file for play() and sound(); nil while it has no number yet
+local function own(name)
+	local id = string.match(tostring(Sounds[name] or ""), "%d+")
+	return id and "rbxassetid://" .. id or nil
+end
+-- plays our own recording; false if there isn't one
+local function voice(name, volume, parent, speed)
+	local file = own(name)
+	if file then
+		play(file, speed or 1, volume, nil, parent)
+	end
+	return file ~= nil
+end
 local function scream(power)
+	if voice("scream", 2.4 * power, nil, rng:NextNumber(0.94, 1.06)) then
+		play("impact_explosion_03.mp3", 0.3, 1.2 * power, { grit = 0.3 })
+		return
+	end
 	play("impact_explosion_03.mp3", 0.85, 0.9 * power, { grit = 0.5 })
 	play("uuhhh.mp3", 0.42, 2 * power, { grit = 0.92, echo = 1.5 })
 	play("uuhhh.mp3", 0.3, 2 * power, { grit = 0.9 })
@@ -96,41 +114,59 @@ end
 local function thunder()
 	play("impact_explosion_03.mp3", 0.38, 0.55, { echo = 6 })
 end
-local wind = sound("action_falling.ogg", 0.32, 0.35, { echo = 5 })
+local ambience = own("ambience")
+local wind = ambience and sound(ambience, 1, 0.35) or sound("action_falling.ogg", 0.32, 0.35, { echo = 5 })
 wind.Looped = true
 wind:Play()
-local heart = sound("action_jump_land.mp3", 0.5, 1)
+local heart = sound(own("heart") or "action_jump_land.mp3", own("heart") and 1 or 0.5, 1)
 -- the small sounds before a scare (the names are the cues in MurkhideScares)
 local CUES = {
 	breath = function()
-		play("uuhhh.mp3", 0.17, 1.5, { grit = 0.55, echo = 1.2 })
+		if not voice("breath", 1.6) then
+			play("uuhhh.mp3", 0.17, 1.5, { grit = 0.55, echo = 1.2 })
+		end
 	end,
 	wind = function()
 		play("action_falling.ogg", 0.22, 0.5, { echo = 5 })
 	end,
 	drop = function()
-		play("swoosh.wav", 0.4, 1.3)
-		play("action_jump_land.mp3", 0.35, 1.6, { echo = 2 })
+		if not voice("drop", 1.6) then
+			play("swoosh.wav", 0.4, 1.3)
+			play("action_jump_land.mp3", 0.35, 1.6, { echo = 2 })
+		end
 	end,
 	creak = function()
-		play("snap.wav", 0.3, 1.1, { echo = 1.5 })
+		if not voice("creak", 1.6) then
+			play("snap.wav", 0.3, 1.1, { echo = 1.5 })
+		end
 	end,
 	heart = function()
-		play("action_jump_land.mp3", 0.5, 1.4)
+		if not voice("heart", 1.6) then
+			play("action_jump_land.mp3", 0.5, 1.4)
+		end
 	end,
 	step = function()
-		play("action_jump_land.mp3", 0.3, 2, { grit = 0.3, echo = 2 })
+		if not voice("step", 1.6) then
+			play("action_jump_land.mp3", 0.3, 2, { grit = 0.3, echo = 2 })
+		end
 	end,
 	click = function()
-		play("switch.wav", 0.7, 1.2)
+		if not voice("click", 1.6) then
+			play("switch.wav", 0.7, 1.2)
+		end
 	end,
 	off = function()
-		play("switch.wav", 0.5, 1.4)
+		if not voice("click", 1.6, nil, 0.8) then
+			play("switch.wav", 0.5, 1.4)
+		end
 	end,
 }
 -- warm the clips up so the first scream is not late
 for _, f in { "impact_explosion_03.mp3", "uuhhh.mp3", "ouch.ogg", "unsheath.wav", "swordslash.wav", "Rocket whoosh 01.wav", "swordlunge.wav", "switch.wav", "snap.wav", "splat.wav", "swoosh.wav" } do
 	play(f, 1, 0)
+end
+for name in Sounds do
+	voice(name, 0)
 end
 
 ---------------------------------------------------------------- light
@@ -489,8 +525,10 @@ local function scare(name, power)
 	end
 	if kind.bite then
 		task.wait(kind.length - 0.14 - (os.clock() - scareAt))
-		play("snap.wav", 0.5, 2, { grit = 0.6 })
-		play("splat.wav", 0.6, 1.6)
+		if not voice("bite", 2) then
+			play("snap.wav", 0.5, 2, { grit = 0.6 })
+			play("splat.wav", 0.6, 1.6)
+		end
 	end
 	task.wait(kind.length - (os.clock() - scareAt))
 	mode = "dark"
@@ -554,12 +592,20 @@ local function dread(root)
 	local pick = rng:NextInteger(1, 3)
 	if pick == 1 then -- footsteps that stop
 		for i = 0, rng:NextInteger(2, 4) do
-			task.delay(i * 0.42, play, "action_jump_land.mp3", 0.36, 1.1, { echo = 1 }, at)
+			task.delay(i * 0.42, function()
+				if not voice("step", 1, at, 1.15) then
+					play("action_jump_land.mp3", 0.36, 1.1, { echo = 1 }, at)
+				end
+			end)
 		end
 	elseif pick == 2 then -- a breath
-		play("uuhhh.mp3", 0.16, 1.5, { grit = 0.5, echo = 1 }, at)
+		if not voice("breath", 1.3, at) then
+			play("uuhhh.mp3", 0.16, 1.5, { grit = 0.5, echo = 1 }, at)
+		end
 	else -- a branch
-		play("snap.wav", 0.45, 1.3, { echo = 1.5 }, at)
+		if not voice("creak", 1.2, at) then
+			play("snap.wav", 0.45, 1.3, { echo = 1.5 }, at)
+		end
 	end
 end
 local lastAmbush = nil
@@ -653,7 +699,9 @@ local function renderGame(t, dt)
 		end
 		if hunting and t > nextGrowl then
 			nextGrowl = t + rng:NextNumber(3.5, 7)
-			play("uuhhh.mp3", rng:NextNumber(0.2, 0.28), 1.6, { grit = 0.8, echo = 2 }, monsterRoot)
+			if not voice("growl", 1.6, monsterRoot, rng:NextNumber(0.85, 1.1)) then
+				play("uuhhh.mp3", rng:NextNumber(0.2, 0.28), 1.6, { grit = 0.8, echo = 2 }, monsterRoot)
+			end
 		end
 		if t > nextAmbush and not busy and state ~= "Attack" and distance > AMBUSH_MIN_DISTANCE then
 			nextAmbush = t + rng:NextNumber(AMBUSH_EVERY[1], AMBUSH_EVERY[2])
@@ -675,8 +723,10 @@ monster:GetAttributeChangedSignal("State"):Connect(function()
 	if mode == "game" and not busy and root and monster:GetAttribute("State") == "Chase" and t - lastSting > 25 and (root.Position - monsterRoot.Position).Magnitude < 80 then
 		lastSting = t
 		kick = 1
-		play("swordlunge.wav", 0.28, 1.6, { grit = 0.75, echo = 3 })
-		play("impact_explosion_03.mp3", 0.6, 0.6, { echo = 3 })
+		if not voice("sting", 1.6) then
+			play("swordlunge.wav", 0.28, 1.6, { grit = 0.75, echo = 3 })
+			play("impact_explosion_03.mp3", 0.6, 0.6, { echo = 3 })
+		end
 		announce("RUN", "", 0.9)
 	end
 end)
