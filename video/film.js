@@ -46,16 +46,23 @@ function man(t, o = {}) {
   line([[-92, 44], [-64, 84], [-16, 104]], 20, '#20232e'); ell(-96, 62, 27, 37, '#2c3040', .3); ell(-92, 62, 16, 25, '#ff8a4a', .3); // headphones round the neck
   g.restore();
 }
-function arm(sx, sy, hx, hy, side, kind, t) { // two-bone arm with a hand: 'flat' | 'point' | 'open'
+function arm(sx, sy, hx, hy, side, kind, t) { // two-bone arm with a hand: 'flat' | 'grip' | 'point' | 'open'
   const L = 190, d = min(hypot(hx - sx, hy - sy), 2 * L - 4), a = atan2(hy - sy, hx - sx), b = Math.acos(d / 2 / L), ex = sx + cos(a + b * side) * L, ey = sy + sin(a + b * side) * L;
   line([[sx, sy], [ex, ey], [hx, hy]], 80, '#932c1f'); line([[sx, sy], [ex, ey], [hx, hy]], 66, '#c8452f');
   const f = atan2(hy - ey, hx - ex); g.save(); g.translate(hx, hy); g.rotate(f); line([[-4, -26], [-4, 26]], 20, '#e0634a'); if (side > 0) g.scale(1, -1);
   ell(32, 0, 34, 27, '#d99a6c');
   if (kind === 'point') { line([[50, -12], [104, -14]], 17, '#d99a6c'); for (const y of [2, 13, 22]) line([[46, y], [58, y]], 16, '#c98a5c'); line([[26, -24], [50, -34]], 15, '#d99a6c'); }
   else if (kind === 'open') { [-22, -8, 7, 20].forEach((y, i) => line([[48, y * .8], [86 - abs(i - 1.4) * 7, y * 1.55]], 15, '#d99a6c')); line([[18, -22], [38, -52]], 16, '#d99a6c'); }
+  else if (kind === 'grip') { [-18, -6, 7, 18].forEach((y, i) => line([[44, y], [76 - abs(i - 1.5) * 4, y + (i === 1 && (t * .9) % 1 < .12 ? 5 : 0)]], 15, i % 2 ? '#d99a6c' : '#cf8f61')); }
   else { [-18, -6, 6, 17].forEach((y, i) => line([[46, y], [72, y + 2 + 3 * sin(t * 24 + i * 2)]], 14, '#d99a6c')); }
   g.restore();
 }
+// ------------------------------------------------ the computer mouse and the pointer it moves
+const A01 = (t, a, b) => ease((t - a) / .35) * (1 - ease((t - b) / .35));
+const holding = t => 1 - clamp(A01(t, 1.3, 3.7) + A01(t, 8.2, 11.2) + A01(t, 17, 19.6)); // he lets go of it to gesture
+const mouseAt = t => { const k = t > 51 ? 0 : holding(t); return [1172 + k * (30 * sin(t * 2.3) + 12 * sin(t * 5.1)), 914 + k * (11 * sin(t * 3.1) + 4 * sin(t * 6.3))]; };
+function mouse(x, y, s = 1, click = 0) { g.save(); g.translate(x, y); g.scale(s, s); ell(4, 20, 58, 15, '#0005'); rr(-52, -28, 106, 54, 27); fill(lin(0, -28, 0, 26, '#f6eddd', '#b9ad99')); line([[22, -27], [20, 0], [22, 25]], 3, '#7d7364'); line([[28, -1], [42, -1]], 8, click ? '#ffd0a8' : '#e07a4f'); g.restore(); }
+function pointer(x, y, s = 1) { g.save(); g.translate(x, y); g.scale(s, s); const p = new Path2D('M0 0 L0 34 L8 27 L14 40 L21 37 L15 24 L26 24Z'); g.lineJoin = 'round'; g.lineWidth = 5; g.strokeStyle = '#14161d'; g.stroke(p); g.fillStyle = '#fff'; g.fill(p); g.restore(); }
 // ------------------------------------------------ Claude Code: a small orange block of a robot; (0,0) = middle of its feet
 function buddy(t, k = {}) {
   const v = voice('cl', t), hop = k.hop || 0, sq = 1 + v * .07 + sin(t * 2.4) * .012, wave = k.wave || 0, O = '#e07a4f', D = '#b9552f';
@@ -84,6 +91,7 @@ function screen(t) {
   if (t > 11.4 && t < 15.6) [[12.5, 0, 100, 130], [13.6, 1, 580, 130], [14.65, 2, 100, 280]].forEach(([s, i, x, y]) => { if (t > s) icon(i, x, y + sin(t * 3 + i) * 5, pop((t - s) / .4)); });
   const P = t < 7.9 ? [1, 'How do I build a game with AI?'] : t < 15.7 ? [8.2, 'How? You\'re just an AI!'] : t < 51 ? [16.4, 'Build me a horror game'] : [56.1, 'Build me another one'];
   g.fillStyle = '#0e0c13'; g.fillRect(0, 372, 680, 48); g.font = '400 21px "JetBrains Mono"'; g.fillStyle = '#e07a4f'; g.fillText('>', 20, 403); g.fillStyle = '#f2ecdf'; const s = P[1].slice(0, max(0, floor((t - P[0]) * 15))); g.fillText(s, 44, 403); if (t % .9 < .5) g.fillRect(46 + g.measureText(s).width, 386, 11, 22);
+  if (t < 23.1) { const [x, y] = mouseAt(t); pointer(400 + (x - 1172) * 6, 200 + (y - 914) * 9, 1.05); }
 }
 // ------------------------------------------------ the room
 const SKY = [...Array(46)].map((_, i) => [hash(i), hash(i + 77), hash(i + 9)]);
@@ -115,10 +123,11 @@ function room(t) {
   rr(800, 888, 330, 62, 12); fill('#1c1f29'); for (let r = 0; r < 3; r++) for (let i = 0; i < 13; i++) { rr(811 + i * 24, 896 + r * 16, 20, 12, 3); fill(hash(i + r * 13) > .86 ? '#e07a4f' : '#3a4052'); }
   if (!late) { rr(230, 790, 96, 108, 14); fill('#3c8f86'); g.beginPath(); g.arc(230, 840, 28, 1.6, 4.7); g.lineWidth = 13; g.strokeStyle = '#3c8f86'; g.stroke(); ell(278, 792, 48, 11, '#2c1a12'); for (const k of [0, 1]) { g.beginPath(); for (let i = 0; i < 9; i++) g.lineTo(264 + k * 26 + sin(t * 2 + i * .7 + k) * (4 + i), 776 - i * 11); g.lineWidth = 6; g.strokeStyle = '#ffffff1c'; g.stroke(); } }
   else { g.save(); g.translate(300, 905); g.rotate(-1.5); rr(-48, -54, 96, 108, 14); fill('#3c8f86'); g.restore(); ell(430, 930, 130, 18, '#2c1a12cc'); }
+  const M = mouseAt(t); mouse(...M);
   if (!late) { // arms follow what is being said
     const A = (a, b) => ease((t - a) / .35) * (1 - ease((t - b) / .35)), type = A(-1, 1.2), pt = A(8.2, 11.2), yes = A(17, 19.6), ask = A(1.3, 3.7), o = 6 * sin(t * 6);
-    const L = [mix(mix(500, 470, ask), 490, yes), mix(mix(905, 740, ask), 752, yes) + (ask || yes) * o], R = [mix(mix(mix(880, 800, ask), 870, pt), 830, yes), mix(mix(mix(895, 730, ask), 600, pt), 680, yes) + (ask || yes || pt) * -o];
-    arm(mx - 172, 730, ...L, 1, ask + yes > .4 ? 'open' : 'flat', type ? t : 0); arm(mx + 172, 730, ...R, 1, pt > .4 ? 'point' : ask + yes > .4 ? 'open' : 'flat', type ? t : 0);
+    const L = [mix(mix(500, 470, ask), 490, yes), mix(mix(905, 740, ask), 752, yes) + (ask || yes) * o], R = [mix(mix(mix(M[0] - 62, 800, ask), 870, pt), 830, yes), mix(mix(mix(M[1] - 8, 730, ask), 600, pt), 680, yes) + (ask || yes || pt) * -o];
+    arm(mx - 172, 730, ...L, 1, ask + yes > .4 ? 'open' : 'flat', type ? t : 0); arm(mx + 172, 730, ...R, 1, pt > .4 ? 'point' : ask + yes > .4 ? 'open' : 'grip', t);
   } else if (mt > 0) { const y = mix(1240, 850, mt); for (const x of [470, 800]) { rr(x - 46, y, 92, 54, 24); fill('#d99a6c'); for (let i = 0; i < 4; i++) line([[x - 32 + i * 21, y + 14], [x - 32 + i * 21, y + 48]], 19, '#d99a6c'); for (let i = 0; i < 3; i++) line([[x - 21 + i * 21, y + 22], [x - 21 + i * 21, y + 48]], 2.5, '#a7653a'); } }
   if (fallen && mt < .5) { // legs in the air behind the desk
     const k = sin(t * 9) * 12 * (1 - ease((t - 53) / 1)), dn = mt * 700; g.save(); g.beginPath(); g.rect(-200, -200, 2400, 1062); g.clip(); g.translate(0, dn);
@@ -137,13 +146,17 @@ function build(t) { // code on the left, the real game growing on the right
 }
 function gameplay(t) { const n = clamp(floor((t - 35.8) * 30), 0, IMG.game.length - 1); if (IMG.game[n]) g.drawImage(IMG.game[n], 0, 0, 1920, 1080);
   if (t < 49.9) { const sc = ease((t - 42.3) / .5), x = 1400, y = 40, w = 480, h = 330, fl = .5 + .1 * sin(t * 17); g.save(); rr(x, y, w, h, 18); g.clip(); g.fillStyle = lin(x, y, x + w, y + h, '#16212e', '#24303c'); g.fillRect(x, y, w, h); g.fillStyle = `rgba(255,150,90,${fl * .18})`; g.fillRect(x, y, w, h);
-    g.translate(x + 232, y + 300); g.scale(.86, .86); if (sc > .5) g.translate(sin(t * 47) * 2, 0); man(t, { scared: sc, brow: .7, lx: sc ? -4 : 6, ly: 2 }); if (t > 45.7) for (const s of [-1, 1]) { ell(s * 112, -60, 32, 48, '#d99a6c', s * .3); for (let i = 0; i < 4; i++) line([[s * (116 - i * 12), -86], [s * (88 - i * 12), -124 + i * 4]], 15, '#d99a6c'); } g.restore(); rr(x, y, w, h, 18); g.lineWidth = 5; g.strokeStyle = '#e9dfcc'; g.stroke(); } }
+    g.translate(x + 232, y + 300); g.scale(.86, .86); if (sc > .5) g.translate(sin(t * 47) * 2, 0); man(t, { scared: sc, brow: .7, lx: sc ? -4 : 6, ly: 2 }); if (t > 45.7) for (const s of [-1, 1]) { ell(s * 112, -60, 32, 48, '#d99a6c', s * .3); for (let i = 0; i < 4; i++) line([[s * (116 - i * 12), -86], [s * (88 - i * 12), -124 + i * 4]], 15, '#d99a6c'); } g.restore(); rr(x, y, w, h, 18); g.lineWidth = 5; g.strokeStyle = '#e9dfcc'; g.stroke();
+    // hand camera: the hand steers the same way the view turns, then lets go in fright
+    const u = t - 35.8, Y = 394, H = 210, jx = -62 * sin(u * 1.5) * ease(u) * (u < 6.6 ? 1 : 0) + (u >= 6.6 ? -95 * sin((u - 6.6) * 2.2) * (1 - ease((u - 8.2) / .5)) : 0) + sc * 6 * sin(t * 41), jy = 12 * sin(u * 2.3), off = ease((t - 45.5) / .3);
+    g.save(); rr(x, Y, w, H, 18); g.clip(); g.fillStyle = lin(0, Y, 0, Y + H, '#8a5535', '#5f3623'); g.fillRect(x, Y, w, H); rr(x + 70, Y + 34, 350, 150, 16); fill('#20283a'); mouse(x + 262 + jx, Y + 112 + jy, 1.25);
+    const hx = x + 190 + jx - off * 420, hy = Y + 104 + jy; line([[hx - 330, hy + 90], [hx, hy]], 92, '#932c1f'); line([[hx - 330, hy + 90], [hx, hy]], 78, '#c8452f'); g.translate(hx, hy); g.scale(1.25, 1.25); line([[-2, -26], [4, 28]], 20, '#e0634a'); ell(34, 2, 36, 29, '#d99a6c'); line([[20, 24], [56, 34]], 15, '#d99a6c'); [-18, -6, 7, 18].forEach((y, i) => line([[46, y], [80 - abs(i - 1.5) * 4, y]], 15, i % 2 ? '#d99a6c' : '#cf8f61')); g.restore(); rr(x, Y, w, H, 18); g.lineWidth = 5; g.strokeStyle = '#e9dfcc'; g.stroke(); } }
 function card(t) { const u = t - 58.3; g.drawImage(IMG.title, 0, 0, 1920, 1080); const k = g.createLinearGradient(0, 0, 1300, 0); k.addColorStop(0, '#050404f0'); k.addColorStop(1, '#05040400'); g.fillStyle = k; g.fillRect(0, 0, 1920, 1080); g.globalAlpha = ease(u / .4); g.fillStyle = '#e9dfcc'; g.font = '250px "Pirata One"'; g.fillText('Murkhide', 120, 500); g.font = '800 50px Nunito'; g.fillText('Your turn. Play it now.', 132, 610); g.font = '800 30px Nunito'; g.fillStyle = '#c4b69c'; g.fillText('Game, voices and cartoon made with Claude Code', 132, 672); g.globalAlpha = 1; g.save(); g.translate(230, 1000); g.scale(.8, .8); buddy(t, { wave: 1, happy: 1 }); g.restore(); }
 function captions(t) { const k = Object.keys(TL.say).find(k => t >= TL.say[k] - .05 && t < TL.say[k] + LINES[k].dur + .25); if (!k) return; const L = LINES[k]; g.font = '900 52px Nunito'; g.textAlign = 'center'; g.lineJoin = 'round'; const y = t > 23 && t < 31.5 ? 1040 : 1018, s = L.cap; g.lineWidth = 14; g.strokeStyle = '#0b0a10'; g.strokeText(s, 960, y); g.fillStyle = L.who === 'cl' ? '#ffad83' : '#fff'; g.fillText(s, 960, y); g.textAlign = 'left'; }
 function draw(t) {
   const S = TL.shots, i = S.findLastIndex(s => t >= s[0]), s = S[i], e = S[i + 1] ? S[i + 1][0] : TL.end; g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, 1920, 1080);
   if (s[1] === 'room') { const z = mix(s[4], s[5], (t - s[0]) / (e - s[0])), cx = clamp(s[2], 960 / z - 60, 1980 - 960 / z), cy = clamp(s[3], 540 / z, 1080 - 540 / z); g.save(); g.translate(960, 540); g.scale(z, z); g.translate(-cx, -cy); room(t); g.restore(); const k = g.createRadialGradient(960, 520, 480, 960, 540, 1180); k.addColorStop(0, '#0000'); k.addColorStop(1, '#05070dbb'); g.fillStyle = k; g.fillRect(0, 0, 1920, 1080); }
-  else if (s[1] === 'build') build(t); else if (s[1] === 'menu') { g.drawImage(IMG.menu[clamp(floor((t - 31.5) * 30), 0, IMG.menu.length - 1)], 0, 0, 1920, 1080); g.save(); g.translate(1690, 1010); g.scale(.9, .9); buddy(t, { wave: 1 }); g.restore(); } else if (s[1] === 'game') gameplay(t); else card(t);
+  else if (s[1] === 'build') build(t); else if (s[1] === 'menu') { g.drawImage(IMG.menu[clamp(floor((t - 31.5) * 30), 0, IMG.menu.length - 1)], 0, 0, 1920, 1080); g.save(); g.translate(1690, 1010); g.scale(.9, .9); buddy(t, { wave: 1 }); g.restore(); const k = ease((t - 33.2) / 1.7), cl = t - 35.15; if (cl > 0 && cl < .5) { g.beginPath(); g.arc(300, 655, 20 + cl * 190, 0, 7); g.lineWidth = 8; g.strokeStyle = `rgba(255,255,255,${1 - cl * 2})`; g.stroke(); } pointer(mix(1080, 300, k) + 24 * sin(t * 4) * (1 - k), mix(760, 655, k) - 150 * sin(k * PI), cl > 0 && cl < .15 ? 1.5 : 1.8); } else if (s[1] === 'game') gameplay(t); else card(t);
   const f = t < .4 ? 1 - t / .4 : t > TL.end - .5 ? (t - TL.end + .5) / .5 : t > 51.6 && t < 52 ? 1 - (t - 51.6) / .4 : t > 35.5 && t < 36.1 ? 1 - abs(t - 35.8) / .3 : 0; if (f > 0) { g.fillStyle = `rgba(0,0,0,${clamp(f)})`; g.fillRect(0, 0, 1920, 1080); }
   captions(t);
 }
