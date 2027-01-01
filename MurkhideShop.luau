@@ -264,7 +264,7 @@ local function activate(player, item, tool)
 	local id = item.id
 	local now = os.clock()
 	local mine = ready[player]
-	if not mine or not body(player) or tool.Parent ~= player.Character or has(player, id) < 1 or now < (mine[id] or 0) then
+	if not mine or not body(player) or player:GetAttribute("View") or tool.Parent ~= player.Character or has(player, id) < 1 or now < (mine[id] or 0) then
 		return
 	end
 	if USE[id](player, tool) then
@@ -442,6 +442,13 @@ task.spawn(function()
 		for _, p in Players:GetPlayers() do
 			task.spawn(save, p)
 		end
+	end
+end)
+
+-- a monster round starts it at full health, so earlier wounds no longer count
+monster:GetAttributeChangedSignal("Controller"):Connect(function()
+	if monster:GetAttribute("Controller") ~= nil then
+		table.clear(hurtBy)
 	end
 end)
 

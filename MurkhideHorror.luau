@@ -16,7 +16,9 @@ local TITLE = "MURKHIDE"
 local VOLUME = 1 -- everything, 0 to 1
 local AMBUSH_FIRST = { 22, 35 } -- seconds until the first random jumpscare
 local AMBUSH_EVERY = { 35, 75 } -- seconds between the ones after that
-local AMBUSH_MIN_DISTANCE = 30 -- never blind a player who is about to be hit
+local AMBUSH_MIN_DISTANCE = 75 -- never blind a player it could reach before they can see again
+local DREAD_EVERY = { 14, 32 } -- seconds between noises right behind you
+local ENCORE_CHANCE = 0.5 -- how often it comes back once more after it has eaten you
 local NIGHT_LEVEL = 2.4 -- how well you can see without the torch
 
 local player = Players.LocalPlayer
@@ -25,6 +27,8 @@ local camera = workspace.CurrentCamera
 local playEvent = ReplicatedStorage:WaitForChild("MurkhidePlay")
 local scareEvent = ReplicatedStorage:WaitForChild("MurkhideScare")
 local Sculptor = require(ReplicatedStorage:WaitForChild("MurkhideSculptor"))
+local Scares = require(ReplicatedStorage:WaitForChild("MurkhideScares"))
+local Sounds = require(ReplicatedStorage:WaitForChild("MurkhideSounds"))
 local monster = workspace:WaitForChild("Murkhide")
 local monsterRoot = monster:WaitForChild("Root")
 
@@ -58,7 +62,7 @@ end
 local master = make("SoundGroup", { Name = "Murkhide", Volume = VOLUME }, SoundService)
 local function sound(file, speed, volume, fx, parent)
 	local s = make("Sound", {
-		SoundId = "rbxasset://sounds/" .. file,
+		SoundId = string.find(file, "://", 1, true) and file or "rbxasset://sounds/" .. file,
 		PlaybackSpeed = speed,
 		Volume = volume,
 		SoundGroup = master,
@@ -78,7 +82,24 @@ local function play(...)
 	Debris:AddItem(s, 12)
 	return s
 end
+-- our own recording of a sound, as a file for play() and sound(); nil while it has no number yet
+local function own(name)
+	local id = string.match(tostring(Sounds[name] or ""), "%d+")
+	return id and "rbxassetid://" .. id or nil
+end
+-- plays our own recording; false if there isn't one
+local function voice(name, volume, parent, speed)
+	local file = own(name)
+	if file then
+		play(file, speed or 1, volume, nil, parent)
+	end
+	return file ~= nil
+end
 local function scream(power)
+	if voice("scream", 2.4 * power, nil, rng:NextNumber(0.94, 1.06)) then
+		play("impact_explosion_03.mp3", 0.3, 1.2 * power, { grit = 0.3 })
+		return
+	end
 	play("impact_explosion_03.mp3", 0.85, 0.9 * power, { grit = 0.5 })
 	play("uuhhh.mp3", 0.42, 2 * power, { grit = 0.92, echo = 1.5 })
 	play("uuhhh.mp3", 0.3, 2 * power, { grit = 0.9 })
@@ -86,17 +107,66 @@ local function scream(power)
 	play("unsheath.wav", 0.55, 1.5 * power, { grit = 0.85, echo = 1.5 })
 	play("swordslash.wav", 0.4, 1.4 * power, { grit = 0.8 })
 	play("Rocket whoosh 01.wav", 2.1, 1 * power, { grit = 0.7 })
+	play("impact_explosion_03.mp3", 0.3, 1.5 * power, { grit = 0.3 }) -- felt more than heard
+	play("uuhhh.mp3", 0.62, 1.4 * power, { grit = 0.95 })
+	task.delay(0.3, play, "ouch.ogg", 0.24, 1.8 * power, { grit = 0.95, echo = 3 })
 end
 local function thunder()
 	play("impact_explosion_03.mp3", 0.38, 0.55, { echo = 6 })
 end
-local wind = sound("action_falling.ogg", 0.32, 0.35, { echo = 5 })
+local ambience = own("ambience")
+local wind = ambience and sound(ambience, 1, 0.35) or sound("action_falling.ogg", 0.32, 0.35, { echo = 5 })
 wind.Looped = true
 wind:Play()
-local heart = sound("action_jump_land.mp3", 0.5, 1)
+local heart = sound(own("heart") or "action_jump_land.mp3", own("heart") and 1 or 0.5, 1)
+-- the small sounds before a scare (the names are the cues in MurkhideScares)
+local CUES = {
+	breath = function()
+		if not voice("breath", 1.6) then
+			play("uuhhh.mp3", 0.17, 1.5, { grit = 0.55, echo = 1.2 })
+		end
+	end,
+	wind = function()
+		play("action_falling.ogg", 0.22, 0.5, { echo = 5 })
+	end,
+	drop = function()
+		if not voice("drop", 1.6) then
+			play("swoosh.wav", 0.4, 1.3)
+			play("action_jump_land.mp3", 0.35, 1.6, { echo = 2 })
+		end
+	end,
+	creak = function()
+		if not voice("creak", 1.6) then
+			play("snap.wav", 0.3, 1.1, { echo = 1.5 })
+		end
+	end,
+	heart = function()
+		if not voice("heart", 1.6) then
+			play("action_jump_land.mp3", 0.5, 1.4)
+		end
+	end,
+	step = function()
+		if not voice("step", 1.6) then
+			play("action_jump_land.mp3", 0.3, 2, { grit = 0.3, echo = 2 })
+		end
+	end,
+	click = function()
+		if not voice("click", 1.6) then
+			play("switch.wav", 0.7, 1.2)
+		end
+	end,
+	off = function()
+		if not voice("click", 1.6, nil, 0.8) then
+			play("switch.wav", 0.5, 1.4)
+		end
+	end,
+}
 -- warm the clips up so the first scream is not late
-for _, f in { "impact_explosion_03.mp3", "uuhhh.mp3", "ouch.ogg", "unsheath.wav", "swordslash.wav", "Rocket whoosh 01.wav", "swordlunge.wav", "switch.wav", "snap.wav", "splat.wav" } do
+for _, f in { "impact_explosion_03.mp3", "uuhhh.mp3", "ouch.ogg", "unsheath.wav", "swordslash.wav", "Rocket whoosh 01.wav", "swordlunge.wav", "switch.wav", "snap.wav", "splat.wav", "swoosh.wav" } do
 	play(f, 1, 0)
+end
+for name in Sounds do
+	voice(name, 0)
 end
 
 ---------------------------------------------------------------- light
@@ -372,7 +442,7 @@ local function clock(s)
 end
 
 ---------------------------------------------------------------- state
-local mode = "loading" -- loading, menu, scare, game
+local mode = "loading" -- loading, menu, scare, dark, game
 local busy = true -- the title, a scare or the death screen is up
 local torch = make("Part", { Name = "Torch", Size = V(0.2, 0.2, 0.2), Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, stage)
 local beam = make("SpotLight", { Range = 60, Angle = 85, Brightness = 0, Color = Color3.fromRGB(255, 240, 214), Shadows = true, Face = Enum.NormalId.Front }, torch)
@@ -414,59 +484,56 @@ local function newRun()
 end
 
 ---------------------------------------------------------------- jumpscare
--- lead: seconds of dread before it comes; hold: how long it is in your face; bite: it swallows the camera
-local scareAt, scareSpec = 0, nil
+-- What each scare looks like is in MurkhideScares; this shows it, with its sounds.
+local scareAt, scareKind = 0, nil
 local function renderScare(t)
-	local spec = scareSpec
-	local s = t - scareAt - spec.lead
-	local d -- studs from its snout to your eyes
-	if s < 0 then
-		-- a silhouette with lit eyes, leaning in
-		local near = ramp(-spec.lead, 0, s)
-		d = 10 - 4 * near
-		show.open, show.reach, show.thrash, show.tilt = 0.05, 0, 0, 0.3 * near
-		stageLight(7.4, 1.5, 12)
-		camera.FieldOfView = 64 - 8 * near
-	else
-		local slam = 1 - (1 - clamp(s / 0.11, 0, 1)) ^ 3
-		local eat = spec.bite and ramp(spec.hold, spec.hold + 0.13, s) or 0
-		d = mix(6, 1.15, slam) - 0.4 * ramp(0.15, spec.hold, s) - 1.9 * eat
-		show.open = slam * (0.9 + 0.1 * sin(s * 19)) + 0.25 * eat
-		show.reach = slam
-		show.thrash = 0.05 * slam * (1 - eat)
-		show.tilt = 0.3 * (1 - slam) + 0.13 * sin(s * 7)
-		stageLight(mix(7.4, 10, slam), mix(1.5, 3.3, slam) + 0.4 * noise(t * 9, 3), mix(12, 42, slam)) -- steady light, never a strobe
-		camera.FieldOfView = mix(56, 86, slam) - 5 * ramp(0.15, spec.hold, s)
-	end
-	local amount = s > 0 and 0.16 * exp(-s * 1.1) + 0.04 or 0.004
-	local function j(seed)
-		return noise(t * 24, seed) * amount * 2
-	end
-	show.ground = CFrame.new(STAGE.X, STAGE.Y, EYE.Z + 5.1 + d)
-	camera.CFrame = CFrame.lookAt(EYE, EYE + V(0, -0.03, 1)) * CFrame.new(j(1), j(2), 0) * CFrame.Angles(j(3) * 0.5, j(4) * 0.5, j(5) * 0.9)
+	local s = t - scareAt
+	local f = scareKind.frame(s)
+	local ground, view = Scares.Place(f, EYE, s)
+	f.ground = ground
+	show = f
+	stageLight(f.hour, f.bright, f.fill)
+	camera.CFrame = view
+	camera.FieldOfView = f.fov
+	black.BackgroundTransparency = 1 - f.dark
+	-- the edges go red and close in when it hits
+	local after = s - scareKind.hit
+	setEdges(after > 0 and RED or BLACK, after > 0 and 0.55 + 0.35 * exp(-after * 2) or 0.6)
 end
 
-local function scare(spec)
+local function scare(name, power)
+	local kind = Scares.Kinds[name]
 	hud.Visible = false
 	hideControls(true)
 	camera.CameraType = Enum.CameraType.Scriptable
-	wind.Volume = 0.05
-	setEdges(BLACK, 0.5)
-	show = { ground = CFrame.new(STAGE) }
-	scareSpec, scareAt = spec, os.clock()
-	mode = "scare"
-	renderScare(scareAt)
-	task.wait(spec.fromBlack and 0.25 or 0.05) -- let the stage be drawn before it is revealed
-	dark(0, spec.fromBlack and 0.35 or 0.1)
-	task.wait(spec.lead - (os.clock() - scareAt))
-	scream(spec.power)
-	task.wait(spec.hold)
-	if spec.bite then
-		play("snap.wav", 0.5, 2, { grit = 0.6 })
-		play("splat.wav", 0.6, 1.6)
-		task.wait(0.14)
-	end
+	wind.Volume = 0 -- silence is half of it
 	dark(1)
+	show = { ground = CFrame.new(STAGE) }
+	stageLight(7.4, 1.5, 12)
+	camera.CFrame = CFrame.lookAt(EYE, EYE + V(0, 0, 1))
+	task.wait(0.15) -- let the stage be drawn before it is revealed
+	scareKind, scareAt = kind, os.clock()
+	mode = "scare"
+	for _, cue in kind.cues do
+		task.wait(cue[1] - (os.clock() - scareAt))
+		if cue[2] == "scream" then
+			scream(power)
+			claws(0.3)
+		else
+			CUES[cue[2]]()
+		end
+	end
+	if kind.bite then
+		task.wait(kind.length - 0.14 - (os.clock() - scareAt))
+		if not voice("bite", 2) then
+			play("snap.wav", 0.5, 2, { grit = 0.6 })
+			play("splat.wav", 0.6, 1.6)
+		end
+	end
+	task.wait(kind.length - (os.clock() - scareAt))
+	mode = "dark"
+	dark(1)
+	setEdges(BLACK, 0.5)
 	wind.Volume = 0.35
 end
 
@@ -517,16 +584,87 @@ end
 
 ---------------------------------------------------------------- in game
 local nextBeat, nextGrowl, lastSting = 0, 0, -100
+local nextDread = os.clock() + 30
+-- a noise a few steps behind your back, where nothing is
+local function dread(root)
+	local at = make("Attachment", { WorldPosition = root.Position - camera.CFrame.LookVector * 7 + V(rng:NextNumber(-4, 4), 0, 0) }, workspace.Terrain)
+	Debris:AddItem(at, 8)
+	local pick = rng:NextInteger(1, 3)
+	if pick == 1 then -- footsteps that stop
+		for i = 0, rng:NextInteger(2, 4) do
+			task.delay(i * 0.42, function()
+				if not voice("step", 1, at, 1.15) then
+					play("action_jump_land.mp3", 0.36, 1.1, { echo = 1 }, at)
+				end
+			end)
+		end
+	elseif pick == 2 then -- a breath
+		if not voice("breath", 1.3, at) then
+			play("uuhhh.mp3", 0.16, 1.5, { grit = 0.5, echo = 1 }, at)
+		end
+	else -- a branch
+		if not voice("creak", 1.2, at) then
+			play("snap.wav", 0.45, 1.3, { echo = 1.5 }, at)
+		end
+	end
+end
+local lastAmbush = nil
 local function ambush()
 	busy = true
 	beam.Brightness, glow.Brightness = 0, 0
 	play("switch.wav", 0.7, 1.2) -- the torch dies first
 	dark(1)
-	scare({ lead = 0.5, hold = 0.5, power = 0.85 })
+	local pick = Scares.Ambush[rng:NextInteger(1, #Scares.Ambush)]
+	while pick == lastAmbush do -- never the same one twice in a row
+		pick = Scares.Ambush[rng:NextInteger(1, #Scares.Ambush)]
+	end
+	lastAmbush = pick
+	scare(pick, 0.9)
 	resume(0.35)
 end
 
+-- monster rounds: the camera follows Murkhide while you are it, or after it has caught you
+local watching = false
+local normalMin, normalMax = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+local function renderWatch(view)
+	if not watching then
+		watching = true
+		player.CameraMaxZoomDistance = 24
+		player.CameraMinZoomDistance = 15
+	end
+	if camera.CameraSubject ~= monsterRoot then
+		camera.CameraSubject = monsterRoot
+	end
+	hud.Visible = false
+	beam.Brightness, glow.Brightness = 0, 0
+	camera.FieldOfView = 75
+	local m = view == "Monster" -- it sees in the dark
+	Lighting.Ambient = m and Color3.fromRGB(150, 105, 100) or Color3.fromRGB(100, 105, 120)
+	Lighting.OutdoorAmbient = Lighting.Ambient
+	grade.TintColor = m and Color3.fromRGB(255, 170, 155) or WHITE
+	setEdges(m and RED or BLACK, 0.4)
+end
+local function stopWatching()
+	watching = false
+	player.CameraMinZoomDistance = normalMin
+	player.CameraMaxZoomDistance = normalMax
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	hud.Visible = true
+	nightLight()
+	newRun()
+end
+
 local function renderGame(t, dt)
+	local view = player:GetAttribute("View")
+	if view then
+		renderWatch(view)
+		return
+	elseif watching then
+		stopWatching()
+	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local head = character and character:FindFirstChild("Head")
@@ -561,11 +699,19 @@ local function renderGame(t, dt)
 		end
 		if hunting and t > nextGrowl then
 			nextGrowl = t + rng:NextNumber(3.5, 7)
-			play("uuhhh.mp3", rng:NextNumber(0.2, 0.28), 1.6, { grit = 0.8, echo = 2 }, monsterRoot)
+			if not voice("growl", 1.6, monsterRoot, rng:NextNumber(0.85, 1.1)) then
+				play("uuhhh.mp3", rng:NextNumber(0.2, 0.28), 1.6, { grit = 0.8, echo = 2 }, monsterRoot)
+			end
 		end
 		if t > nextAmbush and not busy and state ~= "Attack" and distance > AMBUSH_MIN_DISTANCE then
 			nextAmbush = t + rng:NextNumber(AMBUSH_EVERY[1], AMBUSH_EVERY[2])
 			task.spawn(ambush)
+		end
+		if t > nextDread then
+			nextDread = t + rng:NextNumber(DREAD_EVERY[1], DREAD_EVERY[2])
+			if not hunting and not busy then
+				dread(root)
+			end
 		end
 	end
 end
@@ -577,8 +723,10 @@ monster:GetAttributeChangedSignal("State"):Connect(function()
 	if mode == "game" and not busy and root and monster:GetAttribute("State") == "Chase" and t - lastSting > 25 and (root.Position - monsterRoot.Position).Magnitude < 80 then
 		lastSting = t
 		kick = 1
-		play("swordlunge.wav", 0.28, 1.6, { grit = 0.75, echo = 3 })
-		play("impact_explosion_03.mp3", 0.6, 0.6, { echo = 3 })
+		if not voice("sting", 1.6) then
+			play("swordlunge.wav", 0.28, 1.6, { grit = 0.75, echo = 3 })
+			play("impact_explosion_03.mp3", 0.6, 0.6, { echo = 3 })
+		end
 		announce("RUN", "", 0.9)
 	end
 end)
@@ -629,9 +777,14 @@ scareEvent.OnClientEvent:Connect(function()
 	end
 	busy = true
 	dark(1)
-	scare({ lead = 0.35, hold = 1.25, bite = true, power = 1 })
+	scare("Closer", 1)
 	announce("IT FED", "You lasted " .. clock(lasted) .. ".  Best " .. clock(best) .. ".", 1.9)
 	local shown = os.clock()
+	if rng:NextNumber() < ENCORE_CHANCE then -- just when you think it is over
+		task.wait(rng:NextNumber(1.3, 1.9))
+		banner.TextTransparency, detail.TextTransparency = 1, 1
+		scare("Again", 1)
+	end
 	repeat
 		task.wait(0.1)
 	until os.clock() - shown > 2.1 and (respawned() or os.clock() - shown > 10)
@@ -689,8 +842,8 @@ local function begin()
 	dark(1)
 	menu.Visible = false
 	wind.Volume = 0
-	task.wait(0.7) -- long enough to think nothing is coming
-	scare({ lead = 1.3, hold = 0.95, bite = true, power = 1, fromBlack = true })
+	task.wait(0.5)
+	scare("Hanging", 1)
 	playEvent:FireServer()
 	task.wait(0.9)
 	resume(1.2)

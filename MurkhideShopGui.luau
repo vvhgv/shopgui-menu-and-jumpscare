@@ -381,8 +381,9 @@ local beam = torch:WaitForChild("SpotLight")
 local flood = make("SpotLight", { Name = "Flood", Range = 60, Angle = 140, Brightness = 0, Color = Color3.fromRGB(255, 246, 228), Shadows = false, Face = Enum.NormalId.Front }, torch)
 
 RunService.RenderStepped:Connect(function()
-	-- hidden on the title screen and during jumpscares, when the camera is scripted
-	local playing = player:GetAttribute("Playing") == true and camera.CameraType ~= Enum.CameraType.Scriptable
+	-- hidden on the title screen and during jumpscares, when the camera is scripted, and while you are
+	-- the monster or watching it
+	local playing = player:GetAttribute("Playing") == true and not player:GetAttribute("View") and camera.CameraType ~= Enum.CameraType.Scriptable
 	if gui.Enabled ~= playing then
 		gui.Enabled = playing
 		if playing then

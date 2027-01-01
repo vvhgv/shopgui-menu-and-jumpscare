@@ -25,9 +25,9 @@ out='<roblox version="4">\n'+item('Workspace','Workspace','',base+spawn+mon)
 out+=item('Players','Players',fl('RespawnTime',3))
 out+=item('Lighting','Lighting',c3('Ambient',70,70,70)+c3('OutdoorAmbient',70,70,70)+fl('Brightness',3)+'<string name="TimeOfDay">14:30:00</string>'+tok('Technology',3)+b('GlobalShadows',1)+fl('ShadowSoftness',.2),
   item('BloomEffect','Bloom')+item('Atmosphere','Atmosphere')+item('Sky','Sky'))
-out+=item('ReplicatedStorage','ReplicatedStorage','',src('ModuleScript','MurkhideSculptor')+src('ModuleScript','MurkhideItems')+item('RemoteEvent','MurkhidePlay')+item('RemoteEvent','MurkhideScare')+item('RemoteFunction','MurkhideBuy'))
-out+=item('ServerScriptService','ServerScriptService','',''.join(src('Script',x) for x in('MurkhideAI','MurkhideGame','MurkhideShop')))
-out+=item('StarterPlayer','StarterPlayer','',item('StarterPlayerScripts','StarterPlayerScripts','',''.join(src('LocalScript',x) for x in('MurkhideClient','MurkhideHorror','MurkhideShopGui'))))
+out+=item('ReplicatedStorage','ReplicatedStorage','',src('ModuleScript','MurkhideSculptor')+src('ModuleScript','MurkhideItems')+src('ModuleScript','MurkhideScares')+src('ModuleScript','MurkhideSounds')+item('RemoteEvent','MurkhidePlay')+item('RemoteEvent','MurkhideScare')+item('RemoteFunction','MurkhideBuy')+item('RemoteEvent','MurkhideControl'))
+out+=item('ServerScriptService','ServerScriptService','',''.join(src('Script',x) for x in('MurkhideAI','MurkhideGame','MurkhideShop','MurkhideVersus')))
+out+=item('StarterPlayer','StarterPlayer','',item('StarterPlayerScripts','StarterPlayerScripts','',''.join(src('LocalScript',x) for x in('MurkhideClient','MurkhideHorror','MurkhideShopGui','MurkhideVersusGui'))))
 out+='</roblox>\n'
 open('Murkhide.rbxlx','w').write(out)
 t=ET.parse('Murkhide.rbxlx')
