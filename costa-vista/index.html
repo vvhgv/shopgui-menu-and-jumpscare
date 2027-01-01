@@ -1,0 +1,76 @@
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Costa Vista</title>
+<style>body{margin:0;overflow:hidden;background:#f79a7a;font:bold 18px system-ui;color:#fff;text-shadow:0 2px 3px #000a}
+#g{width:100vw;height:100vh;display:block}.h{position:fixed;pointer-events:none}#s{top:16px;right:20px;text-align:right;font-size:24px}
+#m{bottom:16px;left:16px;border:3px solid #fff;border-radius:10px}#t{top:16px;left:20px;max-width:50vw}#c{bottom:16px;right:20px;text-align:right;font-size:14px}
+#b{inset:0;display:grid;place-content:center;text-align:center;background:#31104a99;font-size:20px}#b h1{font-size:72px;margin:0;color:#ff7ac0}</style>
+<canvas id="g"></canvas><div class="h" id="t"></div><div class="h" id="s"></div><canvas class="h" id="m" width="170" height="170"></canvas>
+<div class="h" id="c">WASD move / drive · Shift sprint · E steal / exit car<br>Space shoot (on foot) / handbrake</div>
+<div class="h" id="b"><div><h1>COSTA VISTA</h1><p id="bt">Run packages. Steal cars. Outrun the law.<br><br>Press Enter</p></div></div>
+<script>
+const $=i=>document.getElementById(i),cv=$('g'),gl=cv.getContext('webgl'),R=Math.random,S=Math.sin,C=Math.cos,H=Math.hypot,N=8,B=40,W=N*B;
+const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);return o},P=gl.createProgram();
+gl.attachShader(P,sh(gl.VERTEX_SHADER,`attribute vec3 p,c;uniform mat4 m;varying vec3 v;varying float f;void main(){gl_Position=m*vec4(p,1.);v=c;f=clamp((gl_Position.w-60.)/260.,0.,1.);}`));
+gl.attachShader(P,sh(gl.FRAGMENT_SHADER,`precision mediump float;varying vec3 v;varying float f;void main(){gl_FragColor=vec4(mix(v,vec3(.97,.62,.5),f),1.);}`));
+gl.linkProgram(P);gl.useProgram(P);gl.enable(gl.DEPTH_TEST);gl.clearColor(.97,.62,.5,1);
+const F=[[[1,-1,-1],[1,1,-1],[1,1,1],[1,-1,1],.85],[[-1,-1,-1],[-1,1,-1],[-1,1,1],[-1,-1,1],.6],[[-1,1,-1],[1,1,-1],[1,1,1],[-1,1,1],1.05],[[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1],.75],[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],.68]];
+// y is the bottom of the box; ox/oz are offsets in the rotated frame
+function box(a,x,y,z,w,h,d,c,r=0,ox=0,oz=0){const s=S(r),k=C(r);for(const f of F)for(const i of[0,1,2,0,2,3]){const q=f[i],X=q[0]*w/2+ox,Z=q[2]*d/2+oz;a.push(x+X*k+Z*s,y+(q[1]+1)*h/2,z-X*s+Z*k,c[0]*f[4],c[1]*f[4],c[2]*f[4])}}
+const st=[],pal=[[1,.6,.72],[.55,.88,.85],[1,.85,.6],[.95,.93,.88],[.75,.65,.95]],hsh=(i,j)=>{const v=S(i*127.1+j*311.7)*43758.5;return v-Math.floor(v)};
+const park=(i,j)=>hsh(i,j)<.18;
+function palm(x,z){box(st,x,0,z,.5,7,.5,[.5,.35,.22]);for(let i=0;i<4;i++)box(st,x,6.8,z,.9,.3,6,[.15,.6,.3],i*.785)}
+box(st,W/2,-1,W/2,W+12,1,W+12,[.27,.27,.32]);box(st,W+32,-1,W/2,52,1.04,W+300,[.98,.87,.62]);
+box(st,W+450,-1,W/2,800,1.02,1600,[.1,.62,.75]);box(st,-194,-1,W/2,400,.9,1600,[.3,.6,.35]);box(st,W/2,-1,-200,W+12,.9,400,[.3,.6,.35]);box(st,W/2,-1,W+206,W+12,.9,400,[.3,.6,.35]);
+for(let i=0;i<N;i++)for(let j=0;j<N;j++){const x=i*B+26,z=j*B+26,h=hsh(i,j);
+ box(st,x,0,z,28,.15,28,park(i,j)?[.35,.7,.35]:[.75,.72,.72]);
+ for(let k=0;k<4;k++){box(st,i*B+6,.01,j*B+14+k*7,.3,.03,3,[1,.9,.5]);box(st,i*B+14+k*7,.01,j*B+6,3,.03,.3,[1,.9,.5])}
+ palm(i*B+13,j*B+13);
+ if(park(i,j)){for(let k=0;k<6;k++)palm(x+hsh(i+k,j+9)*22-11,z+hsh(i+9,j+k)*22-11)}
+ else{const t=8+h*h*48,c=pal[(i*3+j*7)%5];box(st,x,0,z,22,t,22,c);box(st,x,t,z,23,.8,23,[1,1,1]);for(let y=3;y<t-1;y+=4)box(st,x,y,z,22.3,1.5,22.3,[.2,.35,.5]);box(st,x,3,z,24,.5,24,[1,.25,.65])}}
+for(let z=5;z<W;z+=14){palm(W+12,z);box(st,W+28,.05,z,2,.5,4,pal[(z|0)%5]);box(st,W+30,2.6,z,4,.2,4,pal[(z*3|0)%5]);box(st,W+30,0,z,.2,2.6,.2,[1,1,1])}
+const sb=gl.createBuffer(),db=gl.createBuffer();gl.bindBuffer(34962,sb);gl.bufferData(34962,new Float32Array(st),35044);
+const at=['p','c'].map(n=>gl.getAttribLocation(P,n)),um=gl.getUniformLocation(P,'m');at.forEach(a=>gl.enableVertexAttribArray(a));
+function draw(b,n){gl.bindBuffer(34962,b);at.forEach((a,i)=>gl.vertexAttribPointer(a,3,5126,false,24,i*12));gl.drawArrays(4,0,n/6)}
+const solid=(x,z,r=.6)=>{if(x<-5||z<-5||x>W+50||z>W+5)return true;const i=Math.floor(x/B),j=Math.floor(z/B);if(i<0||j<0||i>=N||j>=N||park(i,j))return false;const a=x-i*B,b=z-j*B;return a>15-r&&a<37+r&&b>15-r&&b<37+r};
+let p,cars,peds,shots,mis,K={},on=false,cash=0,heat=0,hp,msgT=0,msg='',cd=0,cam=0,done=0,carry;
+const say=m=>{msg=m;msgT=4},ri=n=>Math.floor(R()*n),spot=()=>({x:ri(N)*B+6,z:ri(N)*B+6});
+function mkCar(cop){const v=R()<.5,d=R()<.5?1:-1,l=ri(N)*B+6,t=R()*W;return{x:v?l-d*3:t,z:v?t:l+d*3,r:v?(d>0?0:Math.PI):d*Math.PI/2,v:0,c:cop?[.95,.95,1]:[R(),R()*.8,R()],cop,ai:true}}
+function mkPed(){return{x:ri(N)*B+13.2,z:R()*W,r:R()<.5?0:Math.PI,c:pal[ri(5)],f:0}}
+function reset(){p={x:6,z:30,r:0,car:null};hp=100;heat=0;shots=[];carry=false;mis=spot();cars=Array.from({length:26},()=>mkCar());cars.push({x:9,z:38,r:0,v:0,c:[1,.1,.5],ai:false});peds=Array.from({length:45},mkPed)}
+reset();
+const crime=n=>heat=Math.min(5,heat+n);
+function end(t){on=false;cash=Math.floor(cash*.8);$('bt').innerHTML=t+'<br>You lost 20% of your cash.<br><br>Press Enter';$('b').style.display='grid';reset()}
+onkeydown=e=>{if(/Space|Arrow/.test(e.code))e.preventDefault();if(e.code=='Enter'&&!on){on=true;$('b').style.display='none';say('Grab the pink car (E), then follow the yellow marker.')}
+ if(e.code=='KeyE'&&on&&!e.repeat){if(p.car){const c=p.car;for(const a of[2.2,-2.2]){const x=c.x+C(c.r)*a,z=c.z-S(c.r)*a;if(!solid(x,z)){p.x=x;p.z=z;break}}p.car=null}
+ else{let b=null,m=5;for(const c of cars){const d=H(c.x-p.x,c.z-p.z);if(d<m){m=d;b=c}}if(b){if(b.ai){crime(b.cop?2:1);say('Car stolen!')}b.ai=b.cop=false;p.car=b}}}
+ K[e.code]=1};onkeyup=e=>K[e.code]=0;onblur=()=>K={};
+function step(dt){const u=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0);cd-=dt;msgT-=dt;
+ const mv=(o,d)=>{const x=o.x+S(o.r)*d,z=o.z+C(o.r)*d;let hit=false;if(!solid(x,o.z,o.c?1.2:.5))o.x=x;else hit=true;if(!solid(o.x,z,o.c?1.2:.5))o.z=z;else hit=true;return hit};
+ if(p.car){const c=p.car;c.v+=u*24*dt;c.v*=Math.exp(-dt*(K.Space?3:.55));c.r+=s*dt*2.1*Math.max(-1,Math.min(1,c.v/9));if(mv(c,c.v*dt)){if(Math.abs(c.v)>14)hp-=Math.abs(c.v)*.25;c.v*=-.3}p.x=c.x;p.z=c.z;p.r=c.r}
+ else{p.r+=s*2.8*dt;mv(p,u*(K.ShiftLeft?12:7)*dt);if(K.Space&&cd<0){cd=.25;shots.push({x:p.x,z:p.z,r:p.r,t:1});if(heat<1)crime(.5)}}
+ const cops=cars.filter(c=>c.cop);if(cops.length<Math.floor(heat)*2){const c=mkCar(1);if(H(c.x-p.x,c.z-p.z)>60)cars.push(c)}
+ let near=false;for(const c of cars){if(c==p.car)continue;const dx=p.x-c.x,dz=p.z-c.z,d=H(dx,dz);
+  if(c.cop&&heat>=1){let a=Math.atan2(dx,dz)-c.r;a=Math.atan2(S(a),C(a));if(c.back>0){c.back-=dt;c.r+=dt*1.8;mv(c,-8*dt)}else{c.r+=Math.max(-2.2*dt,Math.min(2.2*dt,a));c.v=d<5?2:16+heat*1.6;if(mv(c,c.v*dt))c.back=.7}if(d<45)near=true;if(d<9)hp-=dt*(p.car?6:13)}
+  else if(c.ai){const fx=S(c.r),fz=C(c.r);let b=!p.car&&fx*dx+fz*dz>0&&d<7;for(const o of cars)if(o!=c){const ox=o.x-c.x,oz=o.z-c.z,q=ox*fx+oz*fz;if(q>0&&q<7&&Math.abs(ox*fz-oz*fx)<1.8){b=true;break}}c.v+=((b?0:10)-c.v)*dt*3;c.x+=fx*c.v*dt;c.z+=fz*c.v*dt;if(c.x<0)c.x=W;if(c.x>W)c.x=0;if(c.z<0)c.z=W;if(c.z>W)c.z=0}
+  if(p.car&&d<3){const q=Math.abs(p.car.v);if(q>8){hp-=q*.2;crime(.3)}p.car.v*=-.4;c.x-=dx/(d||1)*1.5;c.z-=dz/(d||1)*1.5}}
+ if(heat<1)cars=cars.filter(c=>!c.cop);heat=Math.max(0,heat-dt*(near?0:.09));if(heat<1&&hp<100)hp=Math.min(100,hp+dt*3);
+ for(const o of peds){const d=H(o.x-p.x,o.z-p.z);if(o.f>0)o.f-=dt;else if(heat>=1&&d<15){o.f=3;o.r=o.z>p.z?0:Math.PI}o.z+=C(o.r)*dt*(o.f>0?6:1.6);if(o.z<0||o.z>W)o.r+=Math.PI,o.z=Math.max(0,Math.min(W,o.z));
+  if(p.car&&d<1.8&&Math.abs(p.car.v)>4){Object.assign(o,mkPed());crime(.8)}}
+ for(const b of shots){b.t-=dt;b.x+=S(b.r)*60*dt;b.z+=C(b.r)*60*dt;if(solid(b.x,b.z,0))b.t=0;for(const o of peds)if(H(o.x-b.x,o.z-b.z)<1.3&&b.t>0){Object.assign(o,mkPed());b.t=0;cash+=20;crime(1)}for(const c of cars)if(c.cop&&b.t>0&&H(c.x-b.x,c.z-b.z)<2.2){b.t=0;c.h=(c.h||0)+1;if(c.h>4){c.dead=1;cash+=100;crime(.5)}}}
+ shots=shots.filter(b=>b.t>0);cars=cars.filter(c=>!c.dead);
+ if(H(p.x-mis.x,p.z-mis.z)<5){if(carry){const y=300+done++*100;cash+=y;say('Delivered! +$'+y)}else{say('Package collected. The cops got a tip!');crime(1.3)}carry=!carry;const o=mis;do mis=spot();while(H(o.x-mis.x,o.z-mis.z)<80)}
+ if(hp<=0)end('WASTED')}
+let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1e3);last=t;if(on)step(dt);const w=cv.width=innerWidth,h=cv.height=innerHeight;gl.viewport(0,0,w,h);gl.clear(16640);
+ let a=p.r-cam;cam+=Math.atan2(S(a),C(a))*Math.min(1,dt*5);const D=[];
+ for(const c of cars){box(D,c.x,.4,c.z,2.1,.8,4.4,c.c,c.r);box(D,c.x,1.2,c.z,1.8,.7,2.2,[.12,.2,.3],c.r,0,-.2);for(const i of[-1,1])for(const j of[-1,1])box(D,c.x,0,c.z,.4,.8,.8,[.08,.08,.08],c.r,i,j*1.4);for(const i of[-.7,.7]){box(D,c.x,.7,c.z,.4,.25,.1,[1,1,.7],c.r,i,2.22);box(D,c.x,.7,c.z,.4,.25,.1,[1,.1,.1],c.r,i,-2.22)}if(c.cop){const f=t%400<200;box(D,c.x,1.9,c.z,.8,.3,.4,f?[1,0,0]:[.3,0,0],c.r,-.4);box(D,c.x,1.9,c.z,.8,.3,.4,f?[0,0,.3]:[.1,.3,1],c.r,.4)}}
+ const man=(o,c)=>{const q=S(t/90+o.x)*.2;box(D,o.x,0,o.z,.3,.9,.3,[.15,.2,.4],o.r,-.2,q);box(D,o.x,0,o.z,.3,.9,.3,[.15,.2,.4],o.r,.2,-q);box(D,o.x,.9,o.z,.8,.8,.4,c,o.r);box(D,o.x,1.7,o.z,.45,.5,.45,[.75,.5,.35],o.r)};
+ peds.forEach(o=>man(o,o.c));if(!p.car)man(p,[1,.2,.5]);shots.forEach(b=>box(D,b.x,1.3,b.z,.12,.12,1,[1,1,.3],b.r));box(D,mis.x,0,mis.z,1.5,40,1.5,carry?[.3,1,.4]:[1,.9,.1],t/500);
+ const ds=p.car?11:7,ex=p.x-S(cam)*ds,ez=p.z-C(cam)*ds,ey=p.car?5:3.8;let fx=p.x-ex,fy=1.6-ey,fz=p.z-ez,l=H(fx,fy,fz);fx/=l;fy/=l;fz/=l;let g=H(fx,fz),rx=-fz/g,rz=fx/g,ux=-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy;
+ const Y=1.5,X=Y*h/w,n=.3,z=900,A=(z+n)/(n-z),E=2*z*n/(n-z),dt3=(a,b,c)=>-(a*ex+b*ey+c*ez);
+ gl.uniformMatrix4fv(um,false,[rx*X,ux*Y,-fx*A,fx,0,uy*Y,-fy*A,fy,rz*X,uz*Y,-fz*A,fz,dt3(rx,0,rz)*X,dt3(ux,uy,uz)*Y,-dt3(fx,fy,fz)*A+E,dt3(fx,fy,fz)]);
+ draw(sb,st.length);gl.bindBuffer(34962,db);gl.bufferData(34962,new Float32Array(D),35048);draw(db,D.length);
+ const k=Math.floor(heat);$('s').innerHTML='$'+cash+'<br><span style="color:#ffd84a">'+'★'.repeat(k)+'☆'.repeat(5-k)+'</span><br>♥ '+Math.ceil(hp)+(p.car?'<br>'+Math.abs(p.car.v*3|0)+' mph':'');
+ $('t').textContent=msgT>0?msg:carry?'Deliver the package to the green marker':'Pick up the package at the yellow marker';
+ const m=$('m').getContext('2d'),q=170/(W+50);m.fillStyle='#555';m.fillRect(0,0,170,170);m.fillStyle='#eecb8a';m.fillRect(0,0,50*q,170);const dot=(o,c,r)=>{m.fillStyle=c;m.fillRect((W+50-o.x)*q-r/2,170-o.z*170/W-r/2,r,r)};
+ for(let i=0;i<N;i++)for(let j=0;j<N;j++){m.fillStyle=park(i,j)?'#5a5':'#bbb';m.fillRect((W+10-i*B)*q,170-(j+1)*170/N,28*q,28*170/W)}
+ cars.forEach(c=>c.cop&&dot(c,'#24f',6));dot(mis,carry?'#3f6':'#fe2',9);dot(p,'#f2a',8);requestAnimationFrame(frame)}requestAnimationFrame(frame);
+</script></html>
