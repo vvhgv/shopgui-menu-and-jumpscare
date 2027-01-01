@@ -1,18 +1,31 @@
-<!DOCTYPE html><html lang="en"><meta charset="utf-8"><title>Costa Vista</title>
+<!DOCTYPE html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="theme-color" content="#31104a"><title>Costa Vista</title><meta name="claude:search" content="A playable 3D open-world crime game set in a pastel sunset beach city. Walk or drive around, steal cars, deliver packages and outrun the police. Works with a keyboard or with on-screen touch controls on a phone. Similar to GTA-style driving sandbox games.">
 <style>body{margin:0;overflow:hidden;background:#f79a7a;font:bold 18px system-ui;color:#fff;text-shadow:0 2px 3px #000a}
 #g{width:100vw;height:100vh;display:block}.h{position:fixed;pointer-events:none}#s{top:16px;right:20px;text-align:right;font-size:24px}
 #m{bottom:16px;left:16px;border:3px solid #fff;border-radius:10px}#t{top:16px;left:20px;max-width:50vw}#c{bottom:16px;right:20px;text-align:right;font-size:14px}
-#b{inset:0;display:grid;place-content:center;text-align:center;background:#31104a99;font-size:20px}#b h1{font-size:72px;margin:0;color:#ff7ac0}</style>
+#b{inset:0;display:grid;place-content:center;text-align:center;background:#31104a99;font-size:20px}#b h1{font-size:72px;margin:0;color:#ff7ac0}
+html,body{height:100%;overscroll-behavior:none}body,#pad *{touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+#g{position:fixed;inset:0;height:100%;width:100%}#b{pointer-events:auto;cursor:pointer;z-index:3;padding:20px}#b h1{font-size:clamp(40px,11vw,72px)}
+#pad{display:none}.touch #pad{display:block}.touch #c{display:none}
+#stick{position:fixed;left:calc(18px + env(safe-area-inset-left));bottom:calc(20px + env(safe-area-inset-bottom));width:132px;height:132px;border-radius:50%;background:#31104a55;border:2px solid #fff8}
+#knob{position:absolute;left:38px;top:38px;width:56px;height:56px;border-radius:50%;background:#fffc;pointer-events:none}
+.k{position:fixed;display:grid;place-content:center;border-radius:50%;width:72px;height:72px;border:2px solid #fff8;background:#31104a88;color:#fff;font:bold 14px system-ui;padding:0}.k.on{background:#ff3fa0}.k[hidden]{display:none}
+#k1{right:calc(18px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));width:88px;height:88px}#k2{right:calc(118px + env(safe-area-inset-right));bottom:calc(20px + env(safe-area-inset-bottom))}
+#k3{right:calc(112px + env(safe-area-inset-right));bottom:calc(104px + env(safe-area-inset-bottom));width:60px;height:60px}#k4{right:calc(26px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}
+.touch #m{top:calc(10px + env(safe-area-inset-top));left:calc(10px + env(safe-area-inset-left));bottom:auto;width:104px;height:104px}.touch #t{top:calc(12px + env(safe-area-inset-top));left:calc(130px + env(safe-area-inset-left));max-width:calc(100vw - 265px);font-size:14px}.touch #s{top:calc(10px + env(safe-area-inset-top));right:calc(14px + env(safe-area-inset-right));font-size:17px}
+</style>
 <canvas id="g"></canvas><div class="h" id="t"></div><div class="h" id="s"></div><canvas class="h" id="m" width="170" height="170"></canvas>
 <div class="h" id="c">WASD move / drive · Shift sprint · E steal / exit car<br>Space shoot (on foot) / handbrake</div>
-<div class="h" id="b"><div><h1>COSTA VISTA</h1><p id="bt">Run packages. Steal cars. Outrun the law.<br><br>Press Enter</p></div></div>
+<div id="pad"><div id="stick"><div id="knob"></div></div><button class="k" id="k1"></button><button class="k" id="k2"></button><button class="k" id="k3">DRIFT</button><button class="k" id="k4">STEAL</button></div>
+<div class="h" id="b"><div><h1>COSTA VISTA</h1><p id="bt">Run packages. Steal cars. Outrun the law.<br><br><span class="go">Press Enter or click</span></p></div></div>
 <script>
+// MOB: phone or tablet, uses lighter graphics. Touch controls also appear on the first touch of any screen.
+const MOB=matchMedia('(pointer:coarse)').matches,FAR=MOB?190:300,NEAR=MOB?42:75,GO=()=>document.body.classList.contains('touch')?'Tap to play':'Press Enter or click';
 const $=i=>document.getElementById(i),cv=$('g'),gl=cv.getContext('webgl',{alpha:false,powerPreference:'high-performance'}),R=Math.random,S=Math.sin,C=Math.cos,H=Math.hypot,N=8,B=40,W=N*B;
 const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,35713))throw Error(gl.getShaderInfoLog(o));return o},P=gl.createProgram();
 /* Materials: 0 matte 1 car paint(tint0) 2 skin(tint1) 3 trousers(tint2) 4 glass 5 emissive 6 water 7 sky 8 shadow 9 metal 10 cloth(tint0) 11 beacon */
 gl.attachShader(P,sh(gl.VERTEX_SHADER,`precision highp float;attribute vec3 p,n;attribute vec4 c;uniform mat4 V,M;uniform float t;varying vec3 w,N,k;varying float m;
 void main(){m=floor(c.a*255.+.5);vec4 q=M*vec4(p,1.);if(m>5.5&&m<6.5)q.y+=.16*sin(q.x*.22+t*1.3)+.1*sin(q.z*.31+q.x*.1+t);w=q.xyz;N=mat3(M)*n;k=c.rgb;gl_Position=V*q;}`));
-gl.attachShader(P,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec3 w,N,k;varying float m;uniform vec3 eye,tint[3];uniform float t,ao;
+gl.attachShader(P,sh(gl.FRAGMENT_SHADER,`precision highp float;varying vec3 w,N,k;varying float m;uniform vec3 eye,tint[3];uniform float t,ao;uniform vec2 fog;
 const vec3 L=vec3(.781,.469,.412);
 vec3 sky(vec3 d){float h=max(d.y,0.);vec3 c=mix(vec3(1.,.66,.5),vec3(.86,.48,.62),smoothstep(0.,.25,h));c=mix(c,vec3(.33,.36,.68),smoothstep(.15,.8,h));
 float s=max(dot(d,L),0.);c+=vec3(1.,.7,.35)*(pow(s,12.)*.25+smoothstep(.9985,.999,s));vec2 q=d.xz/(h+.12);float f=sin(q.x*1.3+sin(q.y*1.7))+sin(q.y*2.1+q.x*.6)+.5*sin(q.x*4.3-q.y*3.1);return mix(c,vec3(1.,.83,.77),smoothstep(.9,2.2,f)*.6*smoothstep(.03,.2,h));}
@@ -28,7 +41,7 @@ if(ao>.5&&abs(n.y)<.5)c*=mix(.68,1.,clamp(w.y/3.5,0.,1.));
 vec3 r=reflect(v,n);float e=pow(1.-max(dot(-v,n),0.),4.),s=pow(max(dot(r,L),0.),60.);
 if(is(4.))c=mix(c*.55,sky(r),.3+.6*e);if(is(1.))c+=sky(r)*(.1+.45*e)+s*.8;if(is(9.))c=mix(c,sky(r)*.8,.35)+s*.5;if(is(6.))c=mix(c,sky(vec3(r.x,abs(r.y),r.z)),.2+.6*e)+s*vec3(1.,.8,.5);
 if(is(5.))c=b*1.15;
-gl_FragColor=vec4(mix(c,vec3(.98,.65,.52),smoothstep(70.,340.,l)*.97),1.);}`));
+gl_FragColor=vec4(mix(c,vec3(.98,.65,.52),smoothstep(fog.x,fog.y,l)*.97),1.);}`));
 gl.linkProgram(P);gl.useProgram(P);gl.enable(2929);gl.depthFunc(515);gl.blendFunc(770,771);
 // ---------- modelling kit: everything is written to the current mesh G through the current transform T ----------
 let LOW=false; // while true, the kit drops thin parts so distant blocks stay cheap
@@ -111,7 +124,7 @@ function parkland(i,j){rect(0,0,27,27,.17,[.36,.66,.32]);rect(0,0,2.4,27,.185,[.
  for(let a=0;a<12;a++){let p=[0,2.7,0];for(let u=1;u<5;u++){const t=u/4,q=[C(a*.524)*2*t,2.7+1.2*t-3.2*t*t,S(a*.524)*2*t];strut(p,q,.05,[.8,.95,1],5);p=q}}
  for(let a=0;a<4;a++)bench(4.6*C(a*1.571+.785),4.6*S(a*1.571+.785),-a*1.571-2.356);
  for(let u=0;u<9;u++){const x=(hsh(i+u,j+9)*18+4)%22-11,z=(hsh(i+9,j+u)*18+4)%22-11;if(H(x,z)>6.5&&Math.abs(x)>2&&Math.abs(z)>2)u%3?bush(x,z,.15,.9):palm(x,z)}for(const a of[-1,1])for(const b of[-1,1]){palm(a*9,b*8);bush(a*6.5,b*10,.15,1)}}
-const chunks=[];const chunk=(x,z,r,f)=>{const m=mesh(f);LOW=r<999;const low=LOW?mesh(f):m;LOW=false;chunks.push({...m,low,x,z,r})};
+const chunks=[];const chunk=(x,z,r,f)=>{LOW=r<999;const low=mesh(f);LOW=false;chunks.push({low,hi:r<999?null:low,f,x,z,r})};
 for(let i=0;i<N;i++)for(let j=0;j<N;j++)chunk(i*B+20,j*B+20,32,()=>at(i*B,0,j*B,0,()=>{
  rect(20,20,40,40,0,[.3,.29,.34]);bx(26,0,26,28,.15,28,[.62,.6,.62],0,55);rect(26,26,27.4,27.4,.16,[.8,.76,.74]);for(let k=0;k<=8;k++){rect(12.4+k*3.4,26,.05,27.4,.166,[.6,.57,.57]);rect(26,12.4+k*3.4,27.4,.05,.166,[.6,.57,.57])}
  for(let k=0;k<4;k++){const q=18.5+k*6;for(const s of[-.16,.16]){rect(6+s,q,.12,5.9,.012,[.95,.75,.25]);rect(q,6+s,5.9,.12,.012,[.95,.75,.25])}}
@@ -169,7 +182,7 @@ const THIGH=mesh(()=>loft([[0,.05,0,.06,.07],[0,0,0,.088,.1],[0,-.2,0,.078,.085]
 const GUN=mesh(()=>{bx(0,-.66,.03,.03,.14,.05,DARK);bx(0,-.84,.09,.035,.24,.055,[.25,.25,.28],9);bx(0,-.72,.055,.01,.05,.05,DARK)});
 const BEAM=mesh(()=>{const a=ring(0,0,0,2.4,2.4,24),b=ring(0,26,0,2.4,2.4,24);a.forEach((p,i)=>{const j=(i+1)%24;for(const[q,c]of[[p,0],[a[j],0],[b[j],1],[p,0],[b[j],1],[b[i],1]])vt(q,[0,1,0],[c,c,c],11)})}),GEM=mesh(()=>{const r=ring(0,0,0,.8,.8,6);for(const y of[1.2,-1.2])r.forEach((p,i)=>{const q=r[(i+1)%6];quad(p,q,[0,y,0],[0,y,0],[p[0]+q[0],y,p[2]+q[2]],[1,1,1],1)})}),BULLET=mesh(()=>bx(0,0,0,.06,.06,1,[1,.9,.4],5)),DOME=mesh(()=>ball(0,0,0,600,600,600,[1,1,1],7,32,24));
 // ---------- drawing ----------
-const loc=['p','n','c'].map(n=>gl.getAttribLocation(P,n)),U={};for(const n of['V','M','t','ao','eye','tint'])U[n]=gl.getUniformLocation(P,n);loc.forEach(a=>gl.enableVertexAttribArray(a));let bound;
+const loc=['p','n','c'].map(n=>gl.getAttribLocation(P,n)),U={};for(const n of['V','M','t','ao','eye','tint','fog'])U[n]=gl.getUniformLocation(P,n);loc.forEach(a=>gl.enableVertexAttribArray(a));let bound;
 function draw(m){if(bound!=m.buf){bound=m.buf;gl.bindBuffer(34962,bound);gl.vertexAttribPointer(loc[0],3,5126,false,20,0);gl.vertexAttribPointer(loc[1],3,5120,true,20,12);gl.vertexAttribPointer(loc[2],4,5121,true,20,16)}gl.drawArrays(4,0,m.n)}
 // place a mesh: yaw r, then pitch a, scale k
 function put(m,x,y,z,r=0,a=0,k=1,kz=k){const s=S(r),c=C(r),p=S(a),q=C(a);gl.uniformMatrix4fv(U.M,false,[c*k,0,-s*k,0,p*s*k,q*k,p*c*k,0,q*s*kz,-p*kz,q*c*kz,0,x,y,z,1]);draw(m)}
@@ -189,15 +202,30 @@ function mkPed(){return{b:ri(3),s:ri(4),l:ri(4),y:.17,x:ri(N)*B+13.9,z:R()*W,r:R
 function reset(){p={x:6,z:30,r:0,car:null};hp=100;heat=0;shots=[];carry=false;mis=spot();cars=Array.from({length:26},()=>mkCar());cars.push({x:9,z:38,r:0,v:0,k:1,c:[1,.1,.5],ai:false});peds=Array.from({length:45},mkPed)}
 reset();
 const crime=n=>heat=Math.min(5,heat+n);
-function end(t){on=false;cash=Math.floor(cash*.8);$('bt').innerHTML=t+'<br>You lost 20% of your cash.<br><br>Press Enter';$('b').style.display='grid';reset()}
-onkeydown=e=>{if(/Space|Arrow/.test(e.code))e.preventDefault();if(e.code=='Enter'&&!on){on=true;$('b').style.display='none';say('Grab the pink car (E), then follow the yellow marker.')}
- if(e.code=='KeyE'&&on&&!e.repeat){if(p.car){const c=p.car;for(const a of[2.2,-2.2]){const x=c.x+C(c.r)*a,z=c.z-S(c.r)*a;if(!solid(x,z)){p.x=x;p.z=z;break}}p.car=null}
- else{let b=null,m=5;for(const c of cars){const d=H(c.x-p.x,c.z-p.z);if(d<m){m=d;b=c}}if(b){if(b.ai){crime(b.cop?2:1);say('Car stolen!')}b.ai=b.cop=false;p.car=b}}}
- K[e.code]=1};onkeyup=e=>K[e.code]=0;onblur=()=>K={};
-function step(dt){const u=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0);cd-=dt;msgT-=dt;
+function end(t){on=false;freeAll();cash=Math.floor(cash*.8);$('bt').innerHTML=t+'<br>You lost 20% of your cash.<br><br>'+GO();$('b').style.display='grid';reset()}
+function start(){if(on)return;on=true;$('b').style.display='none';if(!cash)say(document.body.classList.contains('touch')?'Walk to the pink car and tap STEAL, then follow the yellow marker.':'Grab the pink car (E), then follow the yellow marker.')}
+const nearCar=()=>{let b=null,m=5;for(const c of cars){const d=H(c.x-p.x,c.z-p.z);if(d<m){m=d;b=c}}return b};
+function useCar(){if(!on)return;if(p.car){const c=p.car;for(const a of[2.2,-2.2]){const x=c.x+C(c.r)*a,z=c.z-S(c.r)*a;if(!solid(x,z)){p.x=x;p.z=z;break}}p.car=null}
+ else{const b=nearCar();if(b){if(b.ai){crime(b.cop?2:1);say('Car stolen!')}b.ai=b.cop=false;p.car=b}}}
+onkeydown=e=>{if(/Space|Arrow/.test(e.code))e.preventDefault();if(e.code=='Enter')start();if(e.code=='KeyE'&&!e.repeat)useCar();K[e.code]=1};onkeyup=e=>K[e.code]=0;
+// ---------- touch ----------
+const touchOn=()=>{if(!document.body.classList.contains('touch')){document.body.classList.add('touch');document.querySelectorAll('.go').forEach(e=>e.textContent=GO())}};if(MOB)touchOn();
+addEventListener('pointerdown',e=>{if(e.pointerType=='touch')touchOn()},true);$('b').onclick=start;oncontextmenu=e=>e.preventDefault();
+const stick=$('stick'),knob=$('knob');let sid=null;const drop=()=>{sid=null;J.x=J.y=0;knob.style.transform=''};
+const aimStick=e=>{const b=stick.getBoundingClientRect();let x=(e.clientX-b.left-b.width/2)/50,y=(e.clientY-b.top-b.height/2)/50;const l=H(x,y);if(l>1){x/=l;y/=l}knob.style.transform=`translate(${x*40}px,${y*40}px)`;const dz=v=>Math.abs(v)<.14?0:(v-Math.sign(v)*.14)/.86;J.x=dz(x);J.y=dz(y)};
+stick.onpointerdown=e=>{sid=e.pointerId;stick.setPointerCapture(sid);aimStick(e)};stick.onpointermove=e=>{if(e.pointerId==sid)aimStick(e)};stick.onpointerup=stick.onpointercancel=stick.onlostpointercapture=e=>{if(e.pointerId==sid)drop()};
+const held={};const codes=id=>p.car?{k1:'KeyW',k2:'KeyS',k3:'Space'}[id]:{k1:'Space',k2:'ShiftLeft'}[id];
+const free=id=>{if(held[id])K[held[id]]=0;held[id]=null;$(id).classList.remove('on')},freeAll=()=>{['k1','k2','k3'].forEach(free);drop();K={}};
+for(const id of['k1','k2','k3']){const b=$(id);b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);held[id]=codes(id);if(held[id]){K[held[id]]=1;b.classList.add('on')}};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>free(id)}
+$('k4').onpointerdown=e=>{e.preventDefault();['k1','k2','k3'].forEach(free);useCar()};
+let padMode;function pad(){const near=p.car||nearCar(),m=(p.car?'c':'f')+(near?1:0);if(m==padMode)return;padMode=m;$('k1').textContent=p.car?'GAS':'SHOOT';$('k2').textContent=p.car?'BRAKE':'RUN';$('k3').hidden=!p.car;$('k4').hidden=!near;$('k4').textContent=p.car?'EXIT':'STEAL'}
+onblur=freeAll;document.addEventListener('visibilitychange',freeAll);
+cv.addEventListener('webglcontextlost',e=>e.preventDefault());cv.addEventListener('webglcontextrestored',()=>location.reload());
+const J={x:0,y:0},steer=()=>Math.max(-1,Math.min(1,(K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0)-J.x));
+function step(dt){const lim=v=>Math.max(-1,Math.min(1,v)),u=lim((K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0)-(p.car?0:J.y)),s=steer();cd-=dt;msgT-=dt;
  const mv=(o,d)=>{const x=o.x+S(o.r)*d,z=o.z+C(o.r)*d;let hit=false;if(!solid(x,o.z,o.c?1.2:.5))o.x=x;else hit=true;if(!solid(o.x,z,o.c?1.2:.5))o.z=z;else hit=true;return hit};
  if(p.car){const c=p.car;c.v+=u*24*dt;c.v*=Math.exp(-dt*(K.Space?3:.55));c.r+=s*dt*2.1*Math.max(-1,Math.min(1,c.v/9));if(mv(c,c.v*dt)){if(Math.abs(c.v)>14)hp-=Math.abs(c.v)*.25;c.v*=-.3}p.x=c.x;p.z=c.z;p.r=c.r}
- else{p.r+=s*2.8*dt;mv(p,u*(K.ShiftLeft?12:7)*dt);if(K.Space&&cd<0){cd=.25;shots.push({x:p.x,z:p.z,r:p.r,t:1});if(heat<1)crime(.5)}}
+ else{p.r+=s*2.8*dt;mv(p,u*(K.ShiftLeft?12:7)*dt);if(K.Space&&cd<0){cd=.25;if(document.body.classList.contains('touch')){let m=.35,h=p.r;for(const o of[...peds,...cars.filter(c=>c.cop)]){const d=H(o.x-p.x,o.z-p.z),q=Math.atan2(o.x-p.x,o.z-p.z),e=q-p.r,a=Math.abs(Math.atan2(S(e),C(e)));if(d<45&&a<m){m=a;h=q}}p.r=h}shots.push({x:p.x,z:p.z,r:p.r,t:1});if(heat<1)crime(.5)}}
  const cops=cars.filter(c=>c.cop);if(cops.length<Math.floor(heat)*2){const c=mkCar(1);if(H(c.x-p.x,c.z-p.z)>60)cars.push(c)}
  let near=false;for(const c of cars){if(c==p.car)continue;const dx=p.x-c.x,dz=p.z-c.z,d=H(dx,dz);
   if(c.cop&&heat>=1){let a=Math.atan2(dx,dz)-c.r;a=Math.atan2(S(a),C(a));if(c.back>0){c.back-=dt;c.r+=dt*1.8;mv(c,-8*dt)}else{c.r+=Math.max(-2.2*dt,Math.min(2.2*dt,a));c.v=d<5?2:16+heat*1.6;if(mv(c,c.v*dt))c.back=.7}if(d<45)near=true;if(d<9)hp-=dt*(p.car?6:13)}
@@ -210,18 +238,22 @@ function step(dt){const u=(K.KeyW||K.ArrowUp?1:0)-(K.KeyS||K.ArrowDown?1:0),s=(K
  shots=shots.filter(b=>b.t>0);cars=cars.filter(c=>!c.dead);
  if(H(p.x-mis.x,p.z-mis.z)<5){if(carry){const y=300+done++*100;cash+=y;say('Delivered! +$'+y)}else{say('Package collected. The cops got a tip!');crime(1.3)}carry=!carry;const o=mis;do mis=spot();while(H(o.x-mis.x,o.z-mis.z)<80)}
  if(hp<=0)end('WASTED')}
-let last=0;function frame(t){const dt=Math.min(.04,(t-last)/1e3);last=t;const ox=p.x,oz=p.z;if(on)step(dt);const dpr=Math.min(2,devicePixelRatio||1),w=innerWidth*dpr|0,h=innerHeight*dpr|0;if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);gl.clear(256);
+let last=0,res=1,fT=0,fL=0,fN=0;function frame(t){const dt=Math.min(.04,(t-last)/1e3);last=t;const ox=p.x,oz=p.z;if(on)step(dt);pad();fT+=t-fL;fL=t;if(++fN==45){const ms=fT/45;if(ms>27&&res>.55)res*=.85;else if(ms<18&&res<1)res=Math.min(1,res*1.08);fN=fT=0}
+ const dpr=Math.min(MOB?1.6:2,devicePixelRatio||1)*res,w=Math.max(1,innerWidth*dpr|0),h=Math.max(1,innerHeight*dpr|0);if(cv.width!=w||cv.height!=h){cv.width=w;cv.height=h}gl.viewport(0,0,w,h);gl.clear(256);
  const anim=o=>{const d=o.px===undefined?0:H(o.x-o.px,o.z-o.pz);o.px=o.x;o.pz=o.z;o.sp=dt>0&&d<2?d/dt:0;o.ph=(o.ph||0)+(d<2?d*2.6:0)};peds.forEach(anim);anim(p);{const a=p.x%B,b=p.z%B;p.y=p.x>W+2.7&&p.x<W+6.3?.12:p.x>0&&p.z>0&&p.x<W&&p.z<W&&a>12&&b>12?.16:0}
- for(const c of cars){c.w=((c.w||0)+c.v*dt/.38)%6.2832;const s=c==p.car?((K.KeyA||K.ArrowLeft?1:0)-(K.KeyD||K.ArrowRight?1:0))*.45:0;c.st=(c.st||0)+(s-(c.st||0))*Math.min(1,dt*9)}
+ for(const c of cars){c.w=((c.w||0)+c.v*dt/.38)%6.2832;const s=c==p.car?steer()*.45:0;c.st=(c.st||0)+(s-(c.st||0))*Math.min(1,dt*9)}
  let a=p.r-cam;cam+=Math.atan2(S(a),C(a))*Math.min(1,dt*5);
  let ds=p.car?8:5;const wall=(x,z)=>x>0&&z>0&&x<W&&z<W&&solid(x,z,.9);while(ds>2.5&&wall(p.x-S(cam)*ds,p.z-C(cam)*ds))ds-=.25;
  const ex=p.x-S(cam)*ds,ez=p.z-C(cam)*ds,ey=p.car?3.3:2.9;let fx=p.x-ex,fy=1.5-ey,fz=p.z-ez,l=H(fx,fy,fz);fx/=l;fy/=l;fz/=l;const g=H(fx,fz),rx=-fz/g,rz=fx/g,ux=-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy;
- const Y=1.5,X=Y*h/w,n=.3,z=900,A=(z+n)/(z-n),E=-2*z*n/(z-n),e3=(a,b,c)=>-(a*ex+b*ey+c*ez);
+ const Y=Math.min(1.5,2*w/h),X=Y*h/w,n=.3,z=900,A=(z+n)/(z-n),E=-2*z*n/(z-n),e3=(a,b,c)=>-(a*ex+b*ey+c*ez);
  gl.uniformMatrix4fv(U.V,false,[rx*X,ux*Y,fx*A,fx,0,uy*Y,fy*A,fy,rz*X,uz*Y,fz*A,fz,e3(rx,0,rz)*X,e3(ux,uy,uz)*Y,e3(fx,fy,fz)*A+E,e3(fx,fy,fz)]);
- gl.uniform3f(U.eye,ex,ey,ez);gl.uniform1f(U.t,t/1e3);gl.uniform1f(U.ao,0);gl.depthMask(false);put(DOME,ex,ey,ez);gl.depthMask(true);
+ gl.uniform3f(U.eye,ex,ey,ez);gl.uniform1f(U.t,t/1e3);gl.uniform2f(U.fog,MOB?45:70,FAR+(MOB?15:40));gl.uniform1f(U.ao,0);gl.depthMask(false);put(DOME,ex,ey,ez);gl.depthMask(true);
  const see=(x,z,r,far)=>{const a=x-ex,b=z-ez,q=(a*fx+b*fz)/g,s=Math.abs(a*rx+b*rz);return q>-r&&q<far+r&&s<Math.max(q,0)/X+r*(1+1/X)};
- gl.uniform1f(U.ao,1);for(const c of chunks)if(see(c.x,c.z,c.r,300))put(H(c.x-ex,c.z-ez)>75&&c.r<999?c.low:c,0,0,0);gl.uniform1f(U.ao,0);
- const vc=cars.filter(c=>see(c.x,c.z,4,220)),vp=peds.filter(o=>see(o.x,o.z,2,110));
+ gl.uniform1f(U.ao,1);let built=0;for(const c of chunks){const d=H(c.x-ex,c.z-ez),near=c.r>999||d<NEAR;
+  // detailed blocks are built as you approach, a couple per frame, and freed once well behind you
+  if(near&&!c.hi&&built<2){c.hi=mesh(c.f);built++;bound=0}else if(c.hi&&c.r<999&&d>NEAR*2){gl.deleteBuffer(c.hi.buf);c.hi=null;bound=0}
+  if(see(c.x,c.z,c.r,FAR))put(near&&c.hi?c.hi:c.low,0,0,0)}gl.uniform1f(U.ao,0);
+ const vc=cars.filter(c=>see(c.x,c.z,4,MOB?130:220)),vp=peds.filter(o=>see(o.x,o.z,2,MOB?65:110));
  vc.forEach(c=>drawCar(c,t));vp.forEach(o=>drawMan(o,o.c,BODY[o.b],SKIN[o.s],LEG[o.l]));if(!p.car)drawMan(p,[1,.25,.5],BODY[0],SKIN[1],LEG[0],cd>-.6);
  shots.forEach(b=>put(BULLET,b.x,1.55,b.z,b.r));const mc=carry?[.3,1,.4]:[1,.85,.15];tints(mc);put(GEM,mis.x,3+S(t/400)*.3,mis.z,t/700);
  gl.enable(3042);gl.depthMask(false);for(const c of vc)put(SHADOW,c.x,0,c.z,c.r,0,1.35,2.75);for(const o of[...vp,...(p.car?[]:[p])])put(SHADOW,o.x,(o.y||0)+.01,o.z,0,0,.5);tints(mc);put(BEAM,mis.x,0,mis.z);gl.depthMask(true);gl.disable(3042);
