@@ -1,0 +1,3316 @@
+<roblox version="4">
+<Item class="Workspace" referent="RBX7"><Properties><string name="Name">Workspace</string></Properties><Item class="Part" referent="RBX2"><Properties><string name="Name">Baseplate</string><bool name="Anchored">true</bool><bool name="Locked">true</bool><Vector3 name="size"><X>2048</X><Y>16</Y><Z>2048</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>-8</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4284177243</Color3uint8><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties><Item class="Texture" referent="RBX1"><Properties><string name="Name">Texture</string><Content name="Texture"><url>rbxassetid://6372755229</url></Content><token name="Face">1</token><float name="StudsPerTileU">8</float><float name="StudsPerTileV">8</float><float name="Transparency">0.8</float><Color3 name="Color3"><R>0.0</R><G>0.0</G><B>0.0</B></Color3></Properties></Item>
+</Item>
+<Item class="SpawnLocation" referent="RBX4"><Properties><string name="Name">SpawnLocation</string><bool name="Anchored">true</bool><Vector3 name="size"><X>12</X><Y>1</Y><Z>12</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>0.5</Y><Z>0</Z><R00>1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>1</R22></CoordinateFrame><Color3uint8 name="Color3uint8">4288914085</Color3uint8><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties><Item class="Decal" referent="RBX3"><Properties><string name="Name">Decal</string><Content name="Texture"><url>rbxasset://textures/SpawnLocation.png</url></Content><token name="Face">1</token></Properties></Item>
+</Item>
+<Item class="Model" referent="RBX6"><Properties><string name="Name">Murkhide</string></Properties><Item class="Part" referent="RBX5"><Properties><string name="Name">Root</string><bool name="Anchored">true</bool><bool name="CanCollide">true</bool><float name="Transparency">1</float><Vector3 name="size"><X>4</X><Y>8</Y><Z>6</Z></Vector3><CoordinateFrame name="CFrame"><X>0</X><Y>4</Y><Z>-28</Z><R00>-1</R00><R01>0</R01><R02>0</R02><R10>0</R10><R11>1</R11><R12>0</R12><R20>0</R20><R21>0</R21><R22>-1</R22></CoordinateFrame><token name="TopSurface">0</token><token name="BottomSurface">0</token></Properties></Item>
+</Item>
+</Item>
+<Item class="Players" referent="RBX8"><Properties><string name="Name">Players</string><float name="RespawnTime">3</float></Properties></Item>
+<Item class="Lighting" referent="RBX12"><Properties><string name="Name">Lighting</string><Color3 name="Ambient"><R>0.27450980392156865</R><G>0.27450980392156865</G><B>0.27450980392156865</B></Color3><Color3 name="OutdoorAmbient"><R>0.27450980392156865</R><G>0.27450980392156865</G><B>0.27450980392156865</B></Color3><float name="Brightness">3</float><string name="TimeOfDay">14:30:00</string><token name="Technology">3</token><bool name="GlobalShadows">true</bool><float name="ShadowSoftness">0.2</float></Properties><Item class="BloomEffect" referent="RBX9"><Properties><string name="Name">Bloom</string></Properties></Item>
+<Item class="Atmosphere" referent="RBX10"><Properties><string name="Name">Atmosphere</string></Properties></Item>
+<Item class="Sky" referent="RBX11"><Properties><string name="Name">Sky</string></Properties></Item>
+</Item>
+<Item class="ReplicatedStorage" referent="RBX18"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">MurkhideSculptor</string><ProtectedString name="Source"><![CDATA[--!native
+--!optimize 2
+-- Murkhide: an original creature, sculpted in code.
+-- The body is one signed distance field (blended muscles, bones and carved sockets) turned into
+-- skinned meshes. Rest pose: feet on y = 0, facing -Z, about 9 studs tall.
+-- Skin bends on bones; horn, teeth, claws and eyes are rigid parts carried by a bone. Keep the
+-- skin light (see REGIONS): some renderers only refresh so many skinned vertices a frame, and
+-- the furthest limbs freeze when there are more.
+local AssetService = game:GetService("AssetService")
+local noise, sqrt, abs, max, min, floor, exp = math.noise, math.sqrt, math.abs, math.max, math.min, math.floor, math.exp
+local V = Vector3.new
+
+local Sculptor = {}
+
+---------------------------------------------------------------- skeleton (parents come first)
+local BONES = {
+	{ "Root", nil, V(0, 5.2, 1.8) },
+	{ "Spine", "Root", V(0, 6, 1) },
+	{ "Chest", "Spine", V(0, 6.9, 0) },
+	{ "Neck", "Chest", V(0, 7.5, -1.2) },
+	{ "Head", "Neck", V(0, 7.45, -2.4) },
+	{ "Jaw", "Head", V(0, 7, -2.8) },
+	{ "Tail1", "Root", V(0, 5.3, 2.1) },
+	{ "Tail2", "Tail1", V(0, 4.7, 3.6) },
+	{ "Tail3", "Tail2", V(0, 3.7, 5.1) },
+	{ "Tail4", "Tail3", V(0, 3, 6.7) },
+}
+for _, s in { { "R", 1 }, { "L", -1 } } do
+	local n, x = s[1], s[2]
+	for _, b in {
+		{ "Shoulder", "Chest", V(1.5 * x, 7.3, -0.7) },
+		{ "Elbow", "Shoulder" .. n, V(2.3 * x, 4.9, 0.4) },
+		{ "Hand", "Elbow" .. n, V(2.45 * x, 2.4, -1.1) },
+		{ "Fingers", "Hand" .. n, V(2.5 * x, 1.6, -1.75) },
+		{ "Hip", "Root", V(0.8 * x, 5.2, 1.7) },
+		{ "Knee", "Hip" .. n, V(1.25 * x, 3.3, 0.3) },
+		{ "Hock", "Knee" .. n, V(1.3 * x, 1.65, 2.2) },
+		{ "Foot", "Hock" .. n, V(1.35 * x, 0.45, 1.1) },
+	} do
+		table.insert(BONES, { b[1] .. n, b[2], b[3] })
+	end
+end
+local rest = {}
+for _, b in BONES do
+	rest[b[1]] = b[3]
+end
+
+---------------------------------------------------------------- shape (right half; mirrored in x)
+-- prim: ax ay az  bx-ax by-ay bz-az  1/len2  ra  rb-ra  k  bone  sub  cx cy cz  reach
+local prims = {}
+local function cone(bone, a, ra, b, rb, k, sub)
+	local d = b - a
+	local l2 = d:Dot(d)
+	local c = (a + b) / 2
+	table.insert(prims, {
+		a.X, a.Y, a.Z, d.X, d.Y, d.Z, l2 > 1e-9 and 1 / l2 or 0, ra, rb - ra, k or 0.2, bone, sub or false,
+		c.X, c.Y, c.Z, sqrt(l2) / 2 + max(ra, rb),
+	})
+end
+local function ball(bone, a, r, k, sub)
+	cone(bone, a, r, a, r, k, sub)
+end
+local S = 1.28 -- skull scale
+local HO = V(0, 7.45, -2.35)
+local function H(x, y, z)
+	return HO + V(x, y, z) * S
+end
+
+-- torso
+cone("Chest", V(0, 6.85, -0.55), 0.98, V(0, 6.35, 0.65), 0.72, 0.3)
+cone("Chest", V(0.38, 6.95, -0.55), 0.86, V(0.26, 6.4, 0.6), 0.62, 0.3)
+cone("Chest", V(0, 7.55, -0.65), 0.72, V(0, 6.85, 0.7), 0.5, 0.35)
+cone("Spine", V(0, 6.35, 0.75), 0.55, V(0, 5.6, 1.5), 0.46, 0.3)
+cone("Root", V(0, 5.4, 1.6), 0.55, V(0, 5.25, 2), 0.5, 0.3)
+cone("Root", V(0.3, 5.75, 1.45), 0.2, V(0.72, 5.5, 1.85), 0.3, 0.2)
+cone("Chest", V(0.45, 7.95, 0.25), 0.2, V(1.2, 7.75, -0.6), 0.3, 0.2)
+cone("Chest", V(0.3, 6.5, -1.15), 0.34, V(1.25, 7.1, -0.9), 0.36, 0.2)
+-- neck
+cone("Neck", V(0, 7.45, -0.9), 0.78, V(0, 7.45, -2.4), 0.52, 0.3)
+cone("Neck", V(0.5, 7.9, -0.7), 0.3, V(0.3, 7.75, -2.3), 0.22, 0.2)
+cone("Neck", V(0.34, 6.75, -1), 0.13, V(0.38, 7, -2.6), 0.12, 0.13)
+cone("Neck", V(0.1, 6.65, -1.1), 0.12, V(0.12, 6.85, -2.6), 0.13, 0.1)
+-- arm
+cone("ShoulderR", V(1.5, 7.38, -0.7), 0.54, V(1.95, 6.35, -0.35), 0.3, 0.2)
+cone("ShoulderR", V(1.5, 7.2, -0.7), 0.38, V(2.3, 4.9, 0.4), 0.22, 0.15)
+cone("ShoulderR", V(1.8, 6.4, -0.6), 0.25, V(2.1, 5.55, -0.15), 0.22, 0.12)
+cone("ShoulderR", V(1.85, 6.5, 0), 0.25, V(2.22, 5.4, 0.35), 0.19, 0.12)
+cone("ElbowR", V(2.3, 4.95, 0.45), 0.19, V(2.34, 5.1, 0.85), 0.05, 0.12)
+cone("ElbowR", V(2.3, 4.9, 0.4), 0.25, V(2.45, 2.4, -1.1), 0.15, 0.12)
+cone("ElbowR", V(2.48, 4.6, 0.1), 0.25, V(2.52, 3.4, -0.6), 0.14, 0.1)
+cone("ElbowR", V(2.25, 4.55, 0.3), 0.2, V(2.34, 3.2, -0.45), 0.11, 0.1)
+ball("HandR", V(2.62, 2.45, -1), 0.14, 0.12)
+cone("HandR", V(2.45, 2.4, -1.1), 0.18, V(2.5, 1.75, -1.6), 0.24, 0.15)
+for i = -1, 1 do
+	local x = 2.5 + i * 0.27
+	local o = i * i
+	cone("HandR", V(2.5 + i * 0.1, 2.2, -1.3), 0.1, V(x, 1.65, -1.78), 0.14, 0.1)
+	ball("FingersR", V(x, 1.65, -1.8), 0.155, 0.06)
+	cone("FingersR", V(x, 1.62, -1.8), 0.11, V(x + i * 0.13, 1.25 - 0.05 * o, -2.5 + 0.12 * o), 0.1, 0.05)
+	ball("FingersR", V(x + i * 0.13, 1.25 - 0.05 * o, -2.5 + 0.12 * o), 0.13, 0.05)
+	cone("FingersR", V(x + i * 0.13, 1.25 - 0.05 * o, -2.5 + 0.12 * o), 0.1, V(x + i * 0.16, 0.6, -2.72 + 0.12 * o), 0.085, 0.05)
+end
+cone("HandR", V(2.3, 2, -1.35), 0.15, V(1.95, 1.5, -1.65), 0.11, 0.1)
+ball("HandR", V(1.95, 1.5, -1.65), 0.13, 0.05)
+cone("HandR", V(1.95, 1.5, -1.65), 0.1, V(1.9, 1, -1.9), 0.08, 0.05)
+-- leg
+cone("HipR", V(0.78, 5.15, 1.7), 0.55, V(1.25, 3.3, 0.35), 0.28, 0.25)
+cone("HipR", V(0.9, 4.95, 1.25), 0.36, V(1.3, 3.75, 0.35), 0.22, 0.15)
+cone("HipR", V(0.82, 4.9, 2.1), 0.42, V(1.15, 3.5, 0.95), 0.2, 0.2)
+ball("KneeR", V(1.27, 3.32, 0.14), 0.23, 0.12)
+cone("KneeR", V(1.25, 3.3, 0.35), 0.28, V(1.3, 1.65, 2.2), 0.14, 0.15)
+cone("KneeR", V(1.25, 3.05, 0.85), 0.27, V(1.3, 2.3, 1.7), 0.12, 0.15)
+cone("HockR", V(1.3, 1.7, 2.2), 0.17, V(1.3, 2, 2.5), 0.05, 0.1)
+cone("HockR", V(1.3, 1.65, 2.2), 0.18, V(1.35, 0.5, 1.15), 0.2, 0.12)
+for i = -1, 1 do
+	local o = i * i
+	cone("FootR", V(1.35 + i * 0.1, 0.5, 1.1), 0.17, V(1.35 + i * 0.32, 0.3, 0.45 + 0.12 * o), 0.15, 0.1)
+	ball("FootR", V(1.35 + i * 0.32, 0.32, 0.45 + 0.12 * o), 0.17, 0.05)
+	cone("FootR", V(1.35 + i * 0.32, 0.3, 0.45 + 0.12 * o), 0.14, V(1.35 + i * 0.42, 0.16, 0.15 * o), 0.11, 0.05)
+end
+-- tail
+cone("Tail1", V(0, 5.3, 2.1), 0.5, V(0, 4.7, 3.6), 0.33, 0.25)
+cone("Tail2", V(0, 4.7, 3.6), 0.33, V(0, 3.7, 5.1), 0.22, 0.15)
+cone("Tail3", V(0, 3.7, 5.1), 0.22, V(0, 3, 6.7), 0.14, 0.12)
+cone("Tail4", V(0, 3, 6.7), 0.14, V(0, 3, 8.3), 0.04, 0.1)
+-- skull, brow and eyelids
+cone("Head", H(0, 0.16, -0.1), 0.52 * S, H(0, 0.1, -0.65), 0.5 * S, 0.25)
+cone("Head", H(0, 0, -0.8), 0.43 * S, H(0, -0.27, -2), 0.24 * S, 0.2)
+cone("Head", H(0.2, -0.14, -1), 0.28 * S, H(0.15, -0.34, -1.98), 0.19 * S, 0.12)
+cone("Head", H(0.2, 0.2, -1.5), 0.085 * S, H(0.5, 0.36, -0.98), 0.14 * S, 0.1)
+cone("Head", H(0.5, 0.36, -0.98), 0.14 * S, H(0.66, 0.42, -0.45), 0.15 * S, 0.1)
+cone("Head", H(0.36, -0.03, -1.35), 0.06 * S, H(0.6, 0, -0.9), 0.07 * S, 0.06)
+cone("Head", H(0.28, -0.16, -1.55), 0.1 * S, H(0.64, -0.04, -0.5), 0.17 * S, 0.1)
+cone("Head", H(0, 0.34, -1.05), 0.1 * S, H(0, -0.06, -2.05), 0.07 * S, 0.12)
+cone("Head", H(0.42, -0.4, -0.85), 0.09 * S, H(0.17, -0.57, -2.05), 0.08 * S, 0.08)
+ball("Head", H(0, -0.56, -2.13), 0.1 * S, 0.1)
+ball("Head", H(0, -0.45, -0.25), 0.38 * S, 0.2)
+-- carved: temples, two pairs of eye sockets, nostrils, palate
+ball("Head", H(0.8, 0.2, -0.2), 0.24 * S, 0.15, true)
+ball("Head", H(0.5, 0.13, -1.17), 0.135 * S, 0.04, true)
+ball("Head", H(0.7, 0.18, -0.72), 0.095 * S, 0.04, true)
+cone("Head", H(0.12, -0.2, -2.3), 0.05 * S, H(0.17, -0.14, -2.1), 0.05 * S, 0.04, true)
+cone("Head", H(0, -0.62, -0.7), 0.25 * S, H(0, -0.74, -2), 0.14 * S, 0.06, true)
+-- jaw and tongue
+cone("Jaw", H(0.52, -0.25, -0.4), 0.18 * S, H(0.24, -1.33, -1.75), 0.12 * S, 0.1)
+cone("Jaw", H(0.24, -1.33, -1.75), 0.12 * S, H(0, -1.4, -1.98), 0.12 * S, 0.08)
+cone("Jaw", H(0.12, -0.85, -0.45), 0.2 * S, H(0.05, -1.42, -1.7), 0.11 * S, 0.15)
+cone("Head", H(0.5, -0.05, -0.55), 0.15 * S, H(0.5, -0.5, -0.5), 0.14 * S, 0.12)
+cone("Jaw", H(0.45, -0.42, -0.85), 0.045 * S, H(0.42, -0.72, -0.92), 0.045 * S, 0.1)
+cone("Jaw", H(0, -0.72, -0.5), 0.17 * S, H(0, -1.08, -1.25), 0.14 * S, 0.06)
+cone("Jaw", H(0, -1.08, -1.25), 0.14 * S, H(0, -1.05, -1.72), 0.07 * S, 0.06)
+
+local function smooth(a, b, x)
+	local t = (x - a) / (b - a)
+	t = if t < 0 then 0 elseif t > 1 then 1 else t
+	return t * t * (3 - 2 * t)
+end
+
+local function primDist(p, x, y, z)
+	local dx, dy, dz = x - p[1], y - p[2], z - p[3]
+	local bx, by, bz = p[4], p[5], p[6]
+	local h = (dx * bx + dy * by + dz * bz) * p[7]
+	h = if h < 0 then 0 elseif h > 1 then 1 else h
+	dx -= bx * h
+	dy -= by * h
+	dz -= bz * h
+	return sqrt(dx * dx + dy * dy + dz * dz) - p[8] - p[9] * h
+end
+
+local function field(list, sx, y, z)
+	local x = abs(sx)
+	local d = 1e3
+	for _, p in list do
+		local e = primDist(p, x, y, z)
+		local k = p[10]
+		if p[12] then
+			local h = k - abs(d + e)
+			d = max(d, -e)
+			if h > 0 then
+				d += h * h / (4 * k)
+			end
+		else
+			local h = k - abs(d - e)
+			d = min(d, e)
+			if h > 0 then
+				d -= h * h / (4 * k)
+			end
+		end
+	end
+	if d < 0.3 and d > -0.3 then
+		-- ribs showing through thin skin
+		if y > 5.6 and y < 7.5 and z > -1.5 and z < 1.15 then
+			local t = z * 0.89 - (y - 6.7) * 0.2 + x * 0.25
+			local m = smooth(0.4, 0.75, x) * (1 - smooth(1.15, 1.4, x)) * smooth(5.6, 6, y) * (1 - smooth(7, 7.45, y)) * (1 - smooth(0.8, 1.15, z)) * smooth(-1.1, -0.7, z)
+			d -= 0.055 * m * math.sin(t * 17)
+		end
+		local w = noise(sx * 1.3, y * 1.3, z * 1.3)
+		d -= 0.05 * w
+		-- creases and ropey tissue
+		local r = abs(noise(sx * 3.1 + w, y * 2.2, z * 3.1 + 7))
+		d += 0.035 * max(0, 0.16 - r) / 0.16
+		d -= 0.014 * noise(sx * 9, y * 9, z * 9)
+	end
+	return d
+end
+
+---------------------------------------------------------------- pigment
+local mouthA, mouthB = H(0, -0.62, -0.55), H(0, -0.98, -1.95)
+local function pigment(x, y, z, nx, ny, nz, ao)
+	local n1 = noise(x * 0.8 + 3, y * 0.8, z * 0.8)
+	local n2 = noise(x * 2.6, y * 2.6 + 9, z * 2.6)
+	local n3 = noise(x * 7, y * 7, z * 7 + 4)
+	-- peat-dark back, pallid underside
+	local pale = smooth(-0.1, 0.9, -ny * 0.8 + n1 * 0.5 + 0.15)
+	local r, g, b = 0.44, 0.41, 0.33
+	r += (0.82 - r) * pale
+	g += (0.69 - g) * pale
+	b += (0.57 - b) * pale
+	local dark = smooth(0.1, 0.8, ny * 0.95 + n2 * 0.35 + n1 * 0.3)
+	r += (0.2 - r) * dark * 0.75
+	g += (0.21 - g) * dark * 0.75
+	b += (0.18 - b) * dark * 0.75
+	-- mottling
+	local m = smooth(0.12, 0.35, n2 + n3 * 0.35)
+	r *= 1 - 0.17 * m
+	g *= 1 - 0.16 * m
+	b *= 1 - 0.14 * m
+	-- raw, blood-flushed patches
+	local raw = smooth(0.25, 0.5, noise(x * 1.7 + 20, y * 1.7, z * 1.7)) * 0.4
+	r += (0.5 - r) * raw
+	g += (0.25 - g) * raw
+	b += (0.2 - b) * raw
+	-- extremities darken
+	local ext = (1 - smooth(0.3, 2.8, y)) * 0.65
+	r *= 1 - ext
+	g *= 1 - ext
+	b *= 1 - ext
+	-- mouth lining
+	if z < -2.6 and y > 5 then
+		local ab = mouthB - mouthA
+		local pa = V(x, y, z) - mouthA
+		local h = math.clamp(pa:Dot(ab) / ab:Dot(ab), 0, 1)
+		local q = pa - ab * h
+		local len = q.Magnitude
+		local facing = -(q.X * nx + q.Y * ny + q.Z * nz) / max(len, 1e-3)
+		local f = smooth(0.1, 0.5, facing) * (1 - smooth(0.5, 0.72, len))
+		r += (0.46 - r) * f
+		g += (0.15 - g) * f
+		b += (0.14 - b) * f
+	end
+	local a = ao * (0.92 + 0.3 * n3)
+	local warm = 0.9 + 0.1 * ao
+	return Color3.new(math.clamp(r * a, 0, 1), math.clamp(g * a * warm, 0, 1), math.clamp(b * a * warm, 0, 1))
+end
+
+---------------------------------------------------------------- mesh parts
+local lastYield = os.clock()
+local function breathe()
+	if os.clock() - lastYield > 0.03 then
+		task.wait()
+		lastYield = os.clock()
+	end
+end
+
+-- Without `carrier` the mesh is skinned; with it, the whole mesh rides rigidly on that bone.
+local function newMesh(carrier)
+	local em = AssetService:CreateEditableMesh()
+	assert(em, "Out of EditableMesh memory")
+	return { em = em, carrier = carrier, ids = {}, at = {}, lo = V(1e9, 1e9, 1e9), hi = V(-1e9, -1e9, -1e9), tris = 0 }
+end
+local function addVertex(m, p)
+	m.lo = m.lo:Min(p)
+	m.hi = m.hi:Max(p)
+	local v = m.em:AddVertex(p)
+	m.at[v] = p
+	return v
+end
+local function boneId(m, name)
+	local id = m.ids[name]
+	if not id then
+		id = m.em:AddBone({ Name = name, CFrame = CFrame.new(rest[name]), Virtual = false })
+		m.ids[name] = id
+	end
+	return id
+end
+-- corner: { vertex, normal, color, uv, position, direction }
+local function addFace(m, x, y, z)
+	if (y[5] - x[5]):Cross(z[5] - x[5]):Dot(x[6] + y[6] + z[6]) < 0 then
+		y, z = z, y
+	end
+	local em = m.em
+	local face = em:AddTriangle(x[1], y[1], z[1])
+	em:SetFaceNormals(face, { x[2], y[2], z[2] })
+	em:SetFaceColors(face, { x[3], y[3], z[3] })
+	em:SetFaceUVs(face, { x[4], y[4], z[4] })
+	m.tris += 1
+end
+
+local function finish(m, name, parent)
+	-- centre the mesh on itself: culling and skinning both measure from the mesh's own middle
+	local c = (m.lo + m.hi) / 2
+	local em = m.em
+	for v, p in m.at do
+		em:SetPosition(v, p - c)
+	end
+	for bone, id in m.ids do
+		em:SetBoneCFrame(id, CFrame.new(rest[bone] - c))
+	end
+	local mp = AssetService:CreateMeshPartAsync(Content.fromObject(em), { CollisionFidelity = Enum.CollisionFidelity.Box })
+	em:Destroy() -- the part keeps its shape; this frees the edit memory for the next piece
+	mp.Name = name
+	mp.Anchored = true
+	mp.CanCollide = false
+	mp.CanTouch = false
+	mp.CanQuery = false
+	mp.Color = Color3.new(1, 1, 1)
+	mp.Material = Enum.Material.SmoothPlastic
+	local made = {}
+	for bone in m.ids do
+		local b = Instance.new("Bone")
+		b.Name = bone
+		b.CFrame = CFrame.new(rest[bone] - c)
+		b.Parent = mp
+		made[bone] = b
+	end
+	mp.Parent = parent
+	return {
+		part = mp,
+		bones = made,
+		carrier = m.carrier,
+		offset = CFrame.new(m.carrier and c - rest[m.carrier] or c),
+		tris = m.tris,
+	}
+end
+
+---------------------------------------------------------------- posing
+-- turn / shift: bone name -> Vector3 of radians / studs, both optional per bone
+local spot = {}
+function Sculptor.Pose(pieces, ground, turn, shift)
+	for _, b in BONES do
+		local name = b[1]
+		local r, s = turn[name], shift[name]
+		local step = b[3] - (b[2] and rest[b[2]] or Vector3.zero)
+		local cf = CFrame.new(s and step + s or step)
+		if r then
+			cf *= CFrame.Angles(r.X, r.Y, r.Z)
+		end
+		spot[name] = b[2] and spot[b[2]] * cf or cf
+	end
+	for _, p in pieces do
+		if p.carrier then
+			p.part.CFrame = ground * spot[p.carrier] * p.offset
+		else
+			p.part.CFrame = ground * p.offset
+			for name, bone in p.bones do
+				bone.Transform = CFrame.new(-rest[name]) * spot[name]
+			end
+		end
+	end
+end
+
+---------------------------------------------------------------- skin (surface nets)
+local function sideBone(name, x)
+	if x < 0 and string.sub(name, -1) == "R" then
+		return string.sub(name, 1, -2) .. "L"
+	end
+	return name
+end
+
+local CORNERS = { { 0, 0, 0 }, { 1, 0, 0 }, { 0, 1, 0 }, { 1, 1, 0 }, { 0, 0, 1 }, { 1, 0, 1 }, { 0, 1, 1 }, { 1, 1, 1 } }
+local EDGES = { { 1, 2 }, { 3, 4 }, { 5, 6 }, { 7, 8 }, { 1, 3 }, { 2, 4 }, { 5, 7 }, { 6, 8 }, { 1, 5 }, { 2, 6 }, { 3, 7 }, { 4, 8 } }
+local UVS = 1 / 1.5
+
+-- adds the part of the surface inside a box to mesh m; family is the set of bones that belong there
+local function skin(m, family, lo, hi, cell)
+	local B = 8
+	-- a small overlap hides the joins between pieces: both sides lie on the same surface
+	lo -= V(cell, cell, cell) * 1.5
+	hi += V(cell, cell, cell) * 1.5
+	local bxn, byn, bzn = math.ceil((hi.X - lo.X) / cell / B), math.ceil((hi.Y - lo.Y) / cell / B), math.ceil((hi.Z - lo.Z) / cell / B)
+	local nx, ny = bxn * B + 1, byn * B + 1
+	local nxy = nx * ny
+	local vals, verts, cells = {}, {}, {}
+	local em = m.em
+	local R = B * cell * 0.87
+	for bz = 0, bzn - 1 do
+		for by = 0, byn - 1 do
+			for bx = 0, bxn - 1 do
+				-- only blocks near the surface are sampled, with only the muscles that reach them
+				local cx, cy, cz = lo.X + (bx + 0.5) * B * cell, lo.Y + (by + 0.5) * B * cell, lo.Z + (bz + 0.5) * B * cell
+				local list = {}
+				for _, p in prims do
+					local dx, dy, dz = abs(cx) - p[13], cy - p[14], cz - p[15]
+					if dx * dx + dy * dy + dz * dz < (p[16] + R + 0.9) ^ 2 and primDist(p, abs(cx), cy, cz) < R + 0.6 then
+						table.insert(list, p)
+					end
+				end
+				if #list == 0 or abs(field(list, cx, cy, cz)) > R * 1.25 + 0.1 then
+					continue
+				end
+				local i0, j0, k0 = bx * B, by * B, bz * B
+				for k = k0, k0 + B do
+					for j = j0, j0 + B do
+						local row = k * nxy + j * nx
+						for i = i0, i0 + B do
+							if not vals[row + i] then
+								vals[row + i] = field(list, lo.X + i * cell, lo.Y + j * cell, lo.Z + k * cell)
+							end
+						end
+					end
+				end
+				for k = k0, k0 + B - 1 do
+					for j = j0, j0 + B - 1 do
+						for i = i0, i0 + B - 1 do
+							local id = k * nxy + j * nx + i
+							local neg = 0
+							local c = {}
+							for q, o in CORNERS do
+								local v = vals[id + o[1] + o[2] * nx + o[3] * nxy]
+								c[q] = v
+								if v < 0 then
+									neg += 1
+								end
+							end
+							if neg == 0 or neg == 8 then
+								continue
+							end
+							local sx, sy, sz, cnt = 0, 0, 0, 0
+							for _, e in EDGES do
+								local a, b = c[e[1]], c[e[2]]
+								if (a < 0) ~= (b < 0) then
+									local t = a / (a - b)
+									local oa, ob = CORNERS[e[1]], CORNERS[e[2]]
+									sx += oa[1] + (ob[1] - oa[1]) * t
+									sy += oa[2] + (ob[2] - oa[2]) * t
+									sz += oa[3] + (ob[3] - oa[3]) * t
+									cnt += 1
+								end
+							end
+							local x, y, z = lo.X + (i + sx / cnt) * cell, lo.Y + (j + sy / cnt) * cell, lo.Z + (k + sz / cnt) * cell
+							-- skin weights come from whichever muscles are closest
+							local best, owner = 1e3, nil
+							local ds = {}
+							for q, p in list do
+								if not p[12] then
+									local d = primDist(p, abs(x), y, z)
+									ds[q] = d
+									if d < best then
+										best, owner = d, p[11]
+									end
+								end
+							end
+							if not family[owner] then
+								continue -- a neighbouring limb poking into this box
+							end
+							local w = {}
+							for q, d in ds do
+								local g = exp(-(d - best) / 0.13)
+								if g > 0.04 and family[list[q][11]] then
+									local bn = sideBone(list[q][11], x)
+									w[bn] = max(w[bn] or 0, g)
+								end
+							end
+							local arr = {}
+							for bn, g in w do
+								table.insert(arr, { bn, g - 0.04 })
+							end
+							table.sort(arr, function(a, b)
+								return a[2] > b[2]
+							end)
+							local total = 0
+							for q = 1, min(4, #arr) do
+								total += arr[q][2]
+							end
+							local wi, ww = {}, {}
+							for q = 1, min(4, #arr) do
+								wi[q] = boneId(m, arr[q][1])
+								ww[q] = arr[q][2] / total
+							end
+							local e = 0.025
+							local f1, f2, f3, f4 = field(list, x + e, y - e, z - e), field(list, x - e, y - e, z + e), field(list, x - e, y + e, z - e), field(list, x + e, y + e, z + e)
+							local n = V(f1 - f2 - f3 + f4, -f1 - f2 + f3 + f4, -f1 + f2 - f3 + f4)
+							n = n.Magnitude > 1e-6 and n.Unit or V(0, 1, 0)
+							-- baked shading in folds and sockets
+							local o1 = field(list, x + n.X * 0.12, y + n.Y * 0.12, z + n.Z * 0.12)
+							local o2 = field(list, x + n.X * 0.4, y + n.Y * 0.4, z + n.Z * 0.4)
+							local ao = 1 - 0.45 * math.clamp(1 - o1 / 0.12, 0, 1) - 0.5 * math.clamp(1 - o2 / 0.4, 0, 1)
+							local pos = V(x, y, z)
+							local vid = addVertex(m, pos)
+							em:SetVertexBones(vid, wi)
+							em:SetVertexBoneWeights(vid, ww)
+							verts[id] = { vid, em:AddNormal(n), em:AddColor(pigment(x, y, z, n.X, n.Y, n.Z, max(ao, 0.12)), 1), pos, n }
+							table.insert(cells, id)
+						end
+					end
+				end
+				breathe()
+			end
+		end
+	end
+	local function corner(v, axis)
+		local key = 5 + axis
+		local c = v[key]
+		if not c then
+			local p = v[4] * UVS
+			local u = em:AddUV(axis == 1 and Vector2.new(p.Z, p.Y) or axis == 2 and Vector2.new(p.X, p.Z) or Vector2.new(p.X, p.Y))
+			c = { v[1], v[2], v[3], u, v[4], v[5] }
+			v[key] = c
+		end
+		return c
+	end
+	local steps = { { 1, nx, nxy }, { nx, 1, nxy }, { nxy, 1, nx } }
+	for q, id in cells do
+		local v0 = vals[id]
+		for _, s in steps do
+			local v1 = vals[id + s[1]]
+			if v1 and (v0 < 0) ~= (v1 < 0) then
+				local a, b, d, e = verts[id], verts[id - s[2]], verts[id - s[2] - s[3]], verts[id - s[3]]
+				if a and b and d and e then
+					local n = a[5] + b[5] + d[5] + e[5]
+					local ax, ay, az = abs(n.X), abs(n.Y), abs(n.Z)
+					local axis = (ax >= ay and ax >= az) and 1 or (ay >= az and 2 or 3)
+					a, b, d, e = corner(a, axis), corner(b, axis), corner(d, axis), corner(e, axis)
+					if (a[5] - d[5]).Magnitude < (b[5] - e[5]).Magnitude then
+						addFace(m, a, b, d)
+						addFace(m, a, d, e)
+					else
+						addFace(m, a, b, e)
+						addFace(m, b, d, e)
+					end
+				end
+			end
+		end
+		if q % 300 == 0 then
+			breathe()
+		end
+	end
+end
+
+---------------------------------------------------------------- horn, teeth, claws
+local function addSpike(m, a, ctrl, tip, r, opts)
+	local em = m.em
+	local rings, sides = opts.rings, opts.sides
+	local prev
+	local up = abs((tip - a).Unit.Y) > 0.9 and V(1, 0, 0) or V(0, 1, 0)
+	local seed = a.X * 13 + a.Z * 7
+	for i = 0, rings do
+		local t = i / rings
+		local p = a * (1 - t) ^ 2 + ctrl * (2 * t * (1 - t)) + tip * t ^ 2
+		local tan = ((ctrl - a) * (1 - t) + (tip - ctrl) * t).Unit
+		local sx = tan:Cross(up).Unit
+		local sy = sx:Cross(tan)
+		local rr = r * (1 - t) ^ 0.75
+		if opts.ridged then
+			rr *= 1 + 0.09 * math.sin(i * 2.1) * (1 - t) + 0.08 * noise(i * 0.7, seed)
+		end
+		local c = t < 0.45 and opts.base:Lerp(opts.mid, t / 0.45) or opts.mid:Lerp(opts.top, (t - 0.45) / 0.55)
+		local ring = {}
+		for s = 0, sides do
+			local g = s / sides * math.pi * 2
+			local n = sx * math.cos(g) + sy * math.sin(g)
+			local q = p + n * max(rr, 0.002)
+			local k = 0.85 + 0.35 * noise(s * 0.9 + seed, t * 9, seed)
+			ring[s] = { addVertex(m, q), em:AddNormal((n + tan * 0.25).Unit), em:AddColor(Color3.new(min(1, c.R * k), min(1, c.G * k), min(1, c.B * k)), 1), em:AddUV(Vector2.new(s / sides, t * 2)), q, n }
+		end
+		if prev then
+			for s = 0, sides - 1 do
+				addFace(m, prev[s], prev[s + 1], ring[s + 1])
+				addFace(m, prev[s], ring[s + 1], ring[s])
+			end
+		end
+		prev = ring
+	end
+end
+
+local function drop(x, y, z)
+	-- walk down onto the skin
+	for _ = 1, 60 do
+		local d = field(prims, x, y, z)
+		if d < 0.01 then
+			break
+		end
+		y -= d * 0.8
+	end
+	return V(x, y, z)
+end
+
+-- collects spikes by the bone that carries them, then makes one rigid part for each
+local function spikeSet()
+	local sets, order = {}, {}
+	local function spike(bone, ...)
+		if not sets[bone] then
+			sets[bone] = {}
+			table.insert(order, bone)
+		end
+		table.insert(sets[bone], { ... })
+	end
+	local function build(suffix, parent)
+		local out = {}
+		for _, bone in order do
+			local m = newMesh(bone)
+			for _, s in sets[bone] do
+				addSpike(m, table.unpack(s))
+			end
+			table.insert(out, finish(m, bone .. suffix, parent))
+			breathe()
+		end
+		return out
+	end
+	return spike, build
+end
+
+local C = Color3.new
+local function keratin(parent)
+	local spike, build = spikeSet()
+	local rng = Random.new(41)
+	local function jit(a)
+		return rng:NextNumber(-a, a)
+	end
+	local TOOTH = { base = C(0.3, 0.17, 0.1), mid = C(0.62, 0.52, 0.34), top = C(0.82, 0.76, 0.6), rings = 6, sides = 7 }
+	local HORN = { ridged = true, rings = 26, sides = 12, base = C(0.1, 0.08, 0.065), mid = C(0.2, 0.165, 0.125), top = C(0.5, 0.43, 0.32) }
+	local CLAW = { rings = 10, sides = 9, base = C(0.07, 0.055, 0.045), mid = C(0.13, 0.1, 0.08), top = C(0.4, 0.33, 0.24) }
+	local SPINE = { ridged = true, rings = 14, sides = 9, base = C(0.1, 0.085, 0.07), mid = C(0.19, 0.155, 0.12), top = C(0.52, 0.44, 0.33) }
+	for side = -1, 1, 2 do
+		local function M(v)
+			return V(v.X * side, v.Y, v.Z)
+		end
+		local n = side > 0 and "R" or "L"
+		-- upper teeth
+		for i = 0, 9 do
+			local t = i / 9
+			local a = H(0.41 - 0.24 * t, -0.45 - 0.15 * t, -0.88 - 1.2 * t)
+			local L = ((i == 7 and 0.5) or (i == 4 and 0.34) or (i == 9 and 0.24) or rng:NextNumber(0.13, 0.25)) * S
+			spike("Head", M(a), M(a + V(0.05 + jit(0.03), -L * 0.6, -0.05 + jit(0.03))), M(a + V(-0.02 + jit(0.04), -L, 0.06 + jit(0.05))), 0.05 + L * 0.09, TOOTH)
+		end
+		-- lower teeth
+		for i = 0, 8 do
+			local t = 0.36 + 0.64 * i / 8
+			local a = H(0.52 - 0.28 * t, -0.25 - 1.08 * t, -0.4 - 1.35 * t) + V(-0.02, 0.09, -0.06)
+			local L = ((i == 7 and 0.46) or (i == 4 and 0.3) or rng:NextNumber(0.13, 0.23)) * S
+			spike("Jaw", M(a), M(a + V(0.06 + jit(0.03), L * 0.55, -L * 0.38)), M(a + V(0.01 + jit(0.04), L * 0.95, -L * 0.25 + jit(0.04))), 0.05 + L * 0.09, TOOTH)
+		end
+		spike("Jaw", M(H(0.09, -1.34, -1.98)), M(H(0.1, -1.24, -2.08)), M(H(0.1, -1.12, -2.06)), 0.055, TOOTH)
+		spike("Head", M(H(0.07, -0.6, -2.15)), M(H(0.08, -0.72, -2.2)), M(H(0.07, -0.84, -2.15)), 0.055, TOOTH)
+		-- horns
+		spike("Head", M(H(0.42, 0.38, -0.25)), M(H(1.35, 1.25, 0.15)), M(H(0.85, 1.1 + 0.12 * side, 1.5)), 0.25, HORN)
+		spike("Head", M(H(0.55, 0.12, -0.05)), M(H(1.25, 0.1, 0.25)), M(H(1.15, -0.2, 1)), 0.15, HORN)
+		spike("Head", M(H(0.45, 0.42, -0.8)), M(H(0.62, 0.68, -0.75)), M(H(0.66, 0.78, -0.45)), 0.09, HORN)
+		-- finger, thumb and toe claws
+		for i = -1, 1 do
+			local o = i * i
+			local a = V(2.5 + i * 0.43, 0.68, -2.68 + 0.12 * o)
+			spike("Fingers" .. n, M(a), M(a + V(0, -0.35, -0.24)), M(a + V(0, -0.65, 0.12)), 0.095, CLAW)
+			local f = V(1.35 + i * 0.41, 0.19, 0.03 + 0.15 * o)
+			spike("Foot" .. n, M(f), M(f + V(i * 0.04, 0.1, -0.28)), M(f + V(i * 0.06, -0.17, -0.5)), 0.11, CLAW)
+		end
+		spike("Hand" .. n, M(V(1.9, 1.06, -1.87)), M(V(1.87, 0.75, -2.12)), M(V(1.88, 0.45, -1.9)), 0.085, CLAW)
+		-- shoulder thorns
+		for i = 0, 3 do
+			local p = drop(0.75 + i * 0.24, 9, -0.2 - i * 0.18)
+			local L = 0.4 - i * 0.05 + jit(0.08)
+			spike(i < 3 and "Chest" or "Shoulder" .. n, M(p - V(0, 0.06, 0)), M(p + V(0.05, L * 0.6, 0.05)), M(p + V(0.14, L, 0.3)), 0.1, HORN)
+		end
+	end
+	-- dorsal spines
+	for i = 0, 27 do
+		local z = -2 + i * 0.34
+		local bone = z < -1.1 and "Neck" or z < 0.7 and "Chest" or z < 1.5 and "Spine" or z < 2.3 and "Root" or z < 3.6 and "Tail1" or z < 5.1 and "Tail2" or z < 6.7 and "Tail3" or "Tail4"
+		local p = drop(0, 9.5, z)
+		local L = (0.28 + 0.75 * exp(-((z - 0.1) / 1.25) ^ 2)) * (1 - 0.55 * smooth(3, 7.2, z)) * rng:NextNumber(0.75, 1.15)
+		if p.Y > 1 then
+			spike(bone, p - V(0, 0.08, 0), p + V(jit(0.05), L * 0.65, L * 0.15), p + V(jit(0.1), L * 0.9, L * 0.75), 0.06 + L * 0.1, SPINE)
+		end
+	end
+	return build("Keratin", parent)
+end
+
+---------------------------------------------------------------- eyes
+local function eyes(parent)
+	local m = newMesh("Head")
+	local em = m.em
+	-- centre, radius, gaze
+	for _, e in { { V(0.445, 0.135, -1.11), 0.118, V(0.62, 0.02, -0.8) }, { V(0.645, 0.18, -0.71), 0.078, V(0.9, 0.12, -0.45) } } do
+		for side = -1, 1, 2 do
+			local c = H(e[1].X * side, e[1].Y, e[1].Z)
+			local r = e[2] * S
+			local f = V(e[3].X * side, e[3].Y, e[3].Z).Unit
+			local right = f:Cross(V(0, 1, 0)).Unit
+			local up = right:Cross(f)
+			local prev
+			for i = 0, 22 do
+				local th = (i / 22) ^ 1.3 * 2
+				local ring = {}
+				for s = 0, 28 do
+					local g = s / 28 * math.pi * 2
+					local u, v = math.cos(g) * math.sin(th), math.sin(g) * math.sin(th)
+					local n = f * math.cos(th) + right * u + up * v
+					local p = c + n * r * (1 + 0.1 * max(0, 1 - th / 0.7)) -- cornea bulge
+					local col
+					if abs(u) / 0.13 + (v / 0.62) ^ 2 < 1 then
+						col = C(0.01, 0.006, 0.004) -- slit pupil
+					elseif th < 0.82 then
+						local fib = 0.75 + 0.5 * noise(s * 1.1, th * 2, side * 3 + e[2] * 40)
+						col = C(0.95, 0.72, 0.25):Lerp(C(0.45, 0.2, 0.04), (th / 0.82) ^ 1.4)
+						col = C(min(1, col.R * fib), col.G * fib, col.B * fib)
+					else
+						col = C(0.07, 0.02, 0.015):Lerp(C(0.2, 0.06, 0.045), math.clamp((th - 0.9) * 2, 0, 1))
+					end
+					ring[s] = { addVertex(m, p), em:AddNormal(n), em:AddColor(col, 1), em:AddUV(Vector2.new(s / 28, i / 22)), p, n }
+				end
+				if prev then
+					for s = 0, 27 do
+						if i > 1 then
+							addFace(m, prev[s], prev[s + 1], ring[s + 1])
+						end
+						addFace(m, prev[s], ring[s + 1], ring[s])
+					end
+				end
+				prev = ring
+			end
+		end
+	end
+	return finish(m, "Eyes", parent)
+end
+
+---------------------------------------------------------------- saliva
+local function saliva(parent)
+	local spike, build = spikeSet()
+	local W = { base = C(0.8, 0.8, 0.75), mid = C(0.85, 0.85, 0.8), top = C(0.9, 0.9, 0.85), rings = 10, sides = 6 }
+	for _, s in { { 0.2, -1.95, 0.75 }, { -0.16, -2.05, 0.5 }, { -0.27, -1.6, 0.6 }, { 0.3, -1.45, 0.35 } } do
+		local a = H(s[1], -0.62, s[2])
+		spike("Head", a, a - V(0, s[3] * 0.5, 0), a - V(0.01, s[3], -0.01), 0.022, W)
+	end
+	for _, s in { { 0.14, 0.7 }, { -0.1, 0.4 } } do
+		local a = H(s[1], -1.45, -1.9)
+		spike("Jaw", a, a - V(0, s[2] * 0.5, 0), a - V(0, s[2], 0), 0.024, W)
+	end
+	local out = build("Saliva", parent)
+	for _, r in out do
+		r.part.Transparency = 0.55
+		r.part.Reflectance = 0.1
+		r.part.Material = Enum.Material.Glass
+		r.part.CastShadow = false
+	end
+	return out
+end
+
+---------------------------------------------------------------- pebbled hide texture (tiles)
+local function image(size, px)
+	local img = AssetService:CreateEditableImage({ Size = Vector2.new(size, size) })
+	assert(img, "Out of EditableImage memory")
+	img:WritePixelsBuffer(Vector2.zero, Vector2.new(size, size), px)
+	return img
+end
+local function rgb(r, g, b)
+	return bit32.bor(floor(math.clamp(r, 0, 1) * 255), floor(math.clamp(g, 0, 1) * 255) * 256, floor(math.clamp(b, 0, 1) * 255) * 65536, 0xff000000)
+end
+
+local function hide()
+	local N, K = 512, 30
+	local rng = Random.new(7)
+	local px, py, ph = {}, {}, {}
+	for i = 0, K * K - 1 do
+		px[i], py[i], ph[i] = rng:NextNumber(0.1, 0.9), rng:NextNumber(0.1, 0.9), rng:NextNumber()
+	end
+	local h = table.create(N * N, 0)
+	-- noise that wraps at the tile edge
+	local function tn(x, y, f, s)
+		local a, b = x / N, y / N
+		local u, v = a * f, b * f
+		local n00, n10 = noise(u, v, s), noise(u - f, v, s)
+		local n01, n11 = noise(u, v - f, s), noise(u - f, v - f, s)
+		return (n00 * (1 - a) + n10 * a) * (1 - b) + (n01 * (1 - a) + n11 * a) * b
+	end
+	for y = 0, N - 1 do
+		for x = 0, N - 1 do
+			local u, v = (x / N) * K + tn(x, y, 6, 1.5) * 1.2, (y / N) * K + tn(x, y, 6, 8.5) * 1.2
+			local iu, iv = floor(u), floor(v)
+			local f1, f2, id = 9, 9, 0
+			for oy = -1, 1 do
+				for ox = -1, 1 do
+					local q = ((iv + oy) % K) * K + (iu + ox) % K
+					local dx, dy = iu + ox + px[q] - u, iv + oy + py[q] - v
+					local d = dx * dx + dy * dy
+					if d < f1 then
+						f2 = f1
+						f1 = d
+						id = q
+					elseif d < f2 then
+						f2 = d
+					end
+				end
+			end
+			local edge = min(1, (sqrt(f2) - sqrt(f1)) * 2.6)
+			h[y * N + x + 1] = edge * (2 - edge) * (0.55 + 0.45 * ph[id]) + 0.5 * tn(x, y, 5, 3.3) + 0.14 * tn(x, y, 90, 5.5)
+		end
+		if y % 8 == 0 then
+			breathe()
+		end
+	end
+	local cb, nb, rb = buffer.create(N * N * 4), buffer.create(N * N * 4), buffer.create(N * N * 4)
+	for y = 0, N - 1 do
+		for x = 0, N - 1 do
+			local i = y * N + x
+			local c = h[i + 1]
+			local gx = h[y * N + (x + 1) % N + 1] - h[y * N + (x - 1) % N + 1]
+			local gy = h[((y + 1) % N) * N + x + 1] - h[((y - 1) % N) * N + x + 1]
+			local n = V(-gx * 1.5, gy * 1.5, 1).Unit
+			buffer.writeu32(nb, i * 4, rgb(n.X * 0.5 + 0.5, n.Y * 0.5 + 0.5, n.Z * 0.5 + 0.5))
+			local k = math.clamp(0.5 + 0.5 * c, 0, 1)
+			buffer.writeu32(cb, i * 4, rgb(k, k, k * 0.98))
+			-- damp on the raised scales, dull in the cracks
+			local r = math.clamp(0.72 - 0.34 * c, 0.3, 0.85)
+			buffer.writeu32(rb, i * 4, rgb(r, r, r))
+		end
+		if y % 32 == 0 then
+			breathe()
+		end
+	end
+	return image(N, cb), image(N, nb), image(N, rb)
+end
+
+local function flat(v)
+	local b = buffer.create(16 * 16 * 4)
+	for i = 0, 255 do
+		buffer.writeu32(b, i * 4, rgb(v, v, v))
+	end
+	return image(16, b)
+end
+local function gloss(piece, map)
+	AssetService:CreateSurfaceAppearanceAsync({ RoughnessMap = Content.fromObject(map) }).Parent = piece.part
+end
+
+---------------------------------------------------------------- assemble
+local function set(...)
+	local s = {}
+	for _, n in { ... } do
+		s[n] = true
+	end
+	return s
+end
+local ARM = set("Chest", "ShoulderR", "ElbowR", "HandR", "FingersR")
+-- name, bones that belong to it, then boxes: low corner, high corner, detail in studs (smaller is finer)
+local REGIONS = {
+	{ "HeadSkin", set("Neck", "Head", "Jaw"), { V(-1.35, 4.9, -5.6), V(1.35, 8.6, -2.05), 0.092 } },
+	{ "Torso", set("Root", "Spine", "Chest", "Neck", "ShoulderR", "HipR", "Tail1"), { V(-1.75, 4.4, -2.05), V(1.75, 8.9, 2.6), 0.17 } },
+	{ "ArmR", ARM, { V(1.75, 2.2, -2.05), V(3.1, 8.3, 1.3), 0.13 }, { V(1.6, 0.3, -3.1), V(3.2, 2.2, -0.6), 0.072 } },
+	{ "ArmL", ARM, { V(-3.1, 2.2, -2.05), V(-1.75, 8.3, 1.3), 0.13 }, { V(-3.2, 0.3, -3.1), V(-1.6, 2.2, -0.6), 0.072 } },
+	{ "Legs", set("Root", "HipR", "KneeR", "HockR", "FootR"), { V(-2, -0.1, -0.5), V(2, 4.4, 2.8), 0.13 } },
+	{ "Tail", set("Root", "Tail1", "Tail2", "Tail3", "Tail4"), { V(-0.7, 2.6, 2.6), V(0.7, 5.9, 8.5), 0.125 } },
+}
+
+-- Returns the pieces (for Sculptor.Pose), the triangle count and the seconds taken.
+function Sculptor.Build(parent)
+	local t0 = os.clock()
+	local hides = {}
+	for _, r in REGIONS do
+		local m = newMesh()
+		for i = 3, #r do
+			skin(m, r[2], r[i][1], r[i][2], r[i][3])
+		end
+		table.insert(hides, finish(m, r[1], parent))
+	end
+	local pieces = keratin(parent)
+	local satin = flat(0.32)
+	for _, p in pieces do
+		gloss(p, satin)
+	end
+	local eye = eyes(parent)
+	gloss(eye, flat(0.05))
+	table.insert(pieces, eye)
+	for _, p in saliva(parent) do
+		table.insert(pieces, p)
+	end
+
+	local color, normal, rough = hide()
+	for _, p in hides do
+		p.part.TextureContent = Content.fromObject(color)
+		AssetService:CreateSurfaceAppearanceAsync({ NormalMap = Content.fromObject(normal), RoughnessMap = Content.fromObject(rough) }).Parent = p.part
+		table.insert(pieces, p)
+	end
+	local tris = 0
+	for _, p in pieces do
+		tris += p.tris
+	end
+	return pieces, tris, os.clock() - t0
+end
+
+return Sculptor
+]]></ProtectedString></Properties></Item>
+<Item class="ModuleScript" referent="RBX14"><Properties><string name="Name">MurkhideItems</string><ProtectedString name="Source"><![CDATA[-- The shop's catalogue, and the little models used both as held tools and as shop icons.
+-- kind: "use" = bought again and again, used up; "tool" = kept forever; "perk" = always on once bought.
+-- What each item does is in ServerScriptService.MurkhideShop.
+local Items = {}
+
+Items.List = {
+	{ id = "Bandage", name = "Bandage", price = 40, kind = "use", text = "Heals 50 health." },
+	{ id = "Adrenaline", name = "Adrenaline", price = 60, kind = "use", text = "Run much faster for 8 seconds." },
+	{ id = "Trap", name = "Bear Trap", price = 90, kind = "use", text = "Put it in its path. 75 damage." },
+	{ id = "Ghost", name = "Ghost Jar", price = 150, kind = "use", text = "It can't see or hurt you for 8 seconds." },
+	{ id = "Floodlight", name = "Floodlight", price = 180, kind = "perk", text = "A much wider, brighter torch." },
+	{ id = "Machete", name = "Machete", price = 250, kind = "tool", text = "Get close. 35 damage a swing." },
+	{ id = "Vest", name = "Armor Vest", price = 300, kind = "perk", text = "Max health goes up to 150." },
+	{ id = "Boots", name = "Runner Boots", price = 350, kind = "perk", text = "You always run a little faster." },
+	{ id = "Rifle", name = "Hunting Rifle", price = 600, kind = "tool", text = "60 damage from far away. Slow reload." },
+}
+Items.ById = {}
+for _, item in Items.List do
+	Items.ById[item.id] = item
+end
+
+local C, V, A = Color3.fromRGB, Vector3.new, CFrame.Angles
+local M = Enum.Material
+local BALL, TUBE = Enum.PartType.Ball, Enum.PartType.Cylinder -- tubes run along X
+local UP = A(0, 0, math.rad(90)) -- stands a tube on end
+local AHEAD = A(0, math.rad(90), 0) -- points a tube along Z
+
+-- each part: size, offset from the hand, colour, material, shape or nil, transparency or nil
+local function at(x, y, z, turn)
+	return CFrame.new(x, y, z) * (turn or CFrame.identity)
+end
+local STEEL, DARK, WOOD, BLOOD = C(150, 152, 156), C(38, 39, 42), C(84, 54, 34), C(150, 16, 12)
+local MODELS = {
+	Bandage = {
+		{ V(1, 0.62, 0.62), at(0, 0.15, 0), C(226, 220, 206), M.Fabric },
+		{ V(0.14, 0.42, 0.66), at(0, 0.15, 0), BLOOD, M.Fabric },
+		{ V(0.42, 0.14, 0.66), at(0, 0.15, 0), BLOOD, M.Fabric },
+	},
+	Adrenaline = {
+		{ V(1.2, 0.36, 0.36), at(0, 0.3, 0, UP), C(200, 215, 220), M.Glass, TUBE, 0.45 },
+		{ V(0.8, 0.28, 0.28), at(0, 0.18, 0, UP), C(110, 255, 90), M.Neon, TUBE },
+		{ V(0.14, 0.56, 0.56), at(0, 0.92, 0, UP), STEEL, M.Metal, TUBE },
+		{ V(0.3, 0.1, 0.1), at(0, 1.06, 0, UP), STEEL, M.Metal, TUBE },
+		{ V(0.6, 0.04, 0.04), at(0, -0.55, 0, UP), STEEL, M.Metal, TUBE },
+	},
+	Trap = {
+		{ V(0.12, 2, 2), at(0, 0, 0, UP), DARK, M.CorrodedMetal, TUBE },
+		{ V(0.1, 0.7, 0.7), at(0, 0.12, 0, UP), BLOOD, M.Metal, TUBE },
+		{ V(2.9, 0.14, 0.3), at(0, 0.02, 0), DARK, M.CorrodedMetal },
+	},
+	Ghost = {
+		{ V(1, 0.85, 0.85), at(0, 0.2, 0, UP), C(190, 220, 235), M.Glass, TUBE, 0.55 },
+		{ V(0.5, 0.5, 0.5), at(0, 0.25, 0), C(150, 230, 255), M.Neon, BALL },
+		{ V(0.3, 0.3, 0.3), at(0.05, -0.05, 0), C(110, 190, 240), M.Neon, BALL },
+		{ V(0.25, 0.6, 0.6), at(0, 0.8, 0, UP), WOOD, M.Wood, TUBE },
+	},
+	Floodlight = {
+		{ V(1.5, 0.42, 0.42), at(0, 0, 0.3, AHEAD), DARK, M.Metal, TUBE },
+		{ V(0.5, 0.85, 0.85), at(0, 0, -0.65, AHEAD), C(190, 120, 20), M.Metal, TUBE },
+		{ V(0.06, 0.72, 0.72), at(0, 0, -0.92, AHEAD), C(255, 244, 200), M.Neon, TUBE },
+	},
+	Machete = {
+		{ V(0.16, 0.9, 0.28), at(0, 0, 0), WOOD, M.Wood },
+		{ V(0.24, 0.12, 0.5), at(0, 0.5, 0), DARK, M.Metal },
+		{ V(0.07, 2.1, 0.42), at(0, 1.6, 0), STEEL, M.Metal },
+		{ V(0.07, 0.5, 0.3), at(0, 2.8, 0.03, A(math.rad(14), 0, 0)), STEEL, M.Metal },
+		{ V(0.08, 1.1, 0.16), at(0, 2.1, -0.15), BLOOD, M.Metal },
+	},
+	Vest = {
+		{ V(1.7, 1.8, 0.8), at(0, 0, 0), C(58, 64, 48), M.Fabric },
+		{ V(0.4, 0.5, 0.82), at(-0.55, 1.05, 0), C(48, 53, 40), M.Fabric },
+		{ V(0.4, 0.5, 0.82), at(0.55, 1.05, 0), C(48, 53, 40), M.Fabric },
+		{ V(0.45, 0.55, 0.25), at(-0.5, -0.45, -0.5), C(74, 80, 60), M.Fabric },
+		{ V(0.45, 0.55, 0.25), at(0.5, -0.45, -0.5), C(74, 80, 60), M.Fabric },
+		{ V(1.72, 0.14, 0.84), at(0, 0.1, 0), DARK, M.Fabric },
+	},
+	Boots = {
+		{ V(0.55, 1, 0.6), at(-0.4, 0.3, 0.25), C(92, 24, 20), M.Leather },
+		{ V(0.55, 0.45, 1.2), at(-0.4, -0.2, -0.05), C(92, 24, 20), M.Leather },
+		{ V(0.6, 0.14, 1.28), at(-0.4, -0.47, -0.05), C(225, 220, 208), M.Rubber },
+		{ V(0.55, 1, 0.6), at(0.4, 0.3, 0.25), C(92, 24, 20), M.Leather },
+		{ V(0.55, 0.45, 1.2), at(0.4, -0.2, -0.05), C(92, 24, 20), M.Leather },
+		{ V(0.6, 0.14, 1.28), at(0.4, -0.47, -0.05), C(225, 220, 208), M.Rubber },
+	},
+	Rifle = {
+		{ V(0.2, 0.55, 0.22), at(0, -0.05, 0, A(math.rad(-20), 0, 0)), WOOD, M.Wood },
+		{ V(0.22, 0.45, 1.2), at(0, 0.18, 0.85, A(math.rad(8), 0, 0)), WOOD, M.Wood },
+		{ V(0.24, 0.3, 1.6), at(0, 0.32, -0.5), WOOD, M.Wood },
+		{ V(2.6, 0.13, 0.13), at(0, 0.44, -1.7, AHEAD), DARK, M.Metal, TUBE },
+		{ V(0.9, 0.2, 0.2), at(0, 0.68, -0.3, AHEAD), DARK, M.Metal, TUBE },
+	},
+}
+for i = 1, 10 do -- the trap's teeth
+	local turn = A(0, i / 10 * math.pi * 2, 0)
+	table.insert(MODELS.Trap, { V(0.1, 0.55, 0.16), turn * at(0, 0.3, 0.88, A(math.rad(-16), 0, 0)), STEEL, M.Metal })
+end
+
+-- builds the parts of an item around an invisible handle
+function Items.Build(id, container)
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = V(0.3, 0.3, 0.3)
+	handle.Transparency = 1
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = container
+	for _, d in MODELS[id] do
+		local p = Instance.new("Part")
+		p.Name = "Detail"
+		if d[5] then
+			p.Shape = d[5]
+		end
+		p.Size = d[1]
+		p.CFrame = handle.CFrame * d[2]
+		p.Color = d[3]
+		p.Material = d[4]
+		p.Transparency = d[6] or 0
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		p.CanCollide = false
+		p.CanQuery = false
+		p.Massless = true
+		p.Parent = container
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = handle
+		w.Part1 = p
+		w.Parent = p
+	end
+	return handle
+end
+
+return Items
+]]></ProtectedString></Properties></Item>
+<Item class="RemoteEvent" referent="RBX15"><Properties><string name="Name">MurkhidePlay</string></Properties></Item>
+<Item class="RemoteEvent" referent="RBX16"><Properties><string name="Name">MurkhideScare</string></Properties></Item>
+<Item class="RemoteFunction" referent="RBX17"><Properties><string name="Name">MurkhideBuy</string></Properties></Item>
+</Item>
+<Item class="ServerScriptService" referent="RBX22"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX19"><Properties><string name="Name">MurkhideAI</string><ProtectedString name="Source"><![CDATA[-- Murkhide's brain: hunts the nearest player, swipes, bites and lunges. The server decides every hit;
+-- clients only animate from the attributes set here (see MurkhideClient).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local PathfindingService = game:GetService("PathfindingService")
+
+---------------------------------------------------------------- tuning
+local MAX_HEALTH = 500
+local RESPAWN_TIME = 15
+local SIGHT = 75 -- studs at which it notices someone
+local LOSE_SIGHT = 110
+local LEASH = 220 -- furthest it will stray from home
+local RUN_SPEED = 14.5 -- players run at 16
+local WALK_SPEED = 7
+local TURN_SPEED = 3.4 -- radians a second
+local SPAWN_GRACE = 5 -- seconds a fresh character is ignored
+local STOP_DISTANCE = 6
+
+-- hit: seconds from the start until damage lands; total: until it can move again
+local ATTACKS = {
+	Swipe = { damage = 25, hit = 0.5, total = 1.15, range = 8.5, facing = 0.3 },
+	Bite = { damage = 35, hit = 0.45, total = 1.05, range = 8, facing = 0.65 },
+	Lunge = { damage = 30, hit = 0.55, fly = 0.45, total = 1.6, speed = 46, radius = 5.5 },
+}
+local LUNGE_MIN, LUNGE_MAX, LUNGE_COOLDOWN = 13, 25, 7
+
+---------------------------------------------------------------- body
+local model = workspace:WaitForChild("Murkhide")
+local root = model:WaitForChild("Root")
+root.Anchored = true
+root.CanCollide = false -- it moves by script, and would otherwise shove players through walls
+local home = root.CFrame
+local half = root.Size.Y / 2
+
+local humanoid = Instance.new("Humanoid") -- lets ordinary weapons hurt it
+humanoid.RequiresNeck = false
+humanoid.BreakJointsOnDeath = false
+humanoid.EvaluateStateMachine = false
+humanoid.DisplayName = "Murkhide"
+humanoid.MaxHealth = MAX_HEALTH
+humanoid.Health = MAX_HEALTH
+humanoid.Parent = model
+
+local position = home.Position
+local look = home.LookVector
+local yaw = math.atan2(-look.X, -look.Z)
+local target = nil
+local attack = nil
+local nextAttack, nextLunge, attackId = 0, 0, 0
+local spawnedAt = {}
+
+local function setState(s)
+	if model:GetAttribute("State") ~= s then
+		model:SetAttribute("State", s)
+	end
+end
+
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Exclude
+local function refreshFilter()
+	local skip = { model }
+	for _, p in Players:GetPlayers() do
+		if p.Character then
+			table.insert(skip, p.Character)
+		end
+	end
+	params.FilterDescendantsInstances = skip
+end
+
+-- first solid thing along a ray (walks past things players can walk through)
+local function solid(from, dir)
+	local left = dir
+	for _ = 1, 6 do
+		local hit = workspace:Raycast(from, left, params)
+		if not hit or hit.Instance.CanCollide then
+			return hit
+		end
+		local used = (hit.Position - from).Magnitude + 0.05
+		if used >= left.Magnitude then
+			return nil
+		end
+		from += left.Unit * used
+		left = left.Unit * (left.Magnitude - used)
+	end
+	return nil
+end
+
+---------------------------------------------------------------- targets
+local function track(player)
+	player.CharacterAdded:Connect(function()
+		spawnedAt[player] = os.clock()
+	end)
+	spawnedAt[player] = os.clock()
+end
+Players.PlayerAdded:Connect(track)
+Players.PlayerRemoving:Connect(function(p)
+	spawnedAt[p] = nil
+end)
+for _, p in Players:GetPlayers() do
+	track(p)
+end
+
+local function prey(player)
+	local c = player.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if h and r and h.Health > 0 then
+		return h, r, c
+	end
+	return nil
+end
+
+local function huntable(player, range)
+	local _, r, c = prey(player)
+	if not r or c:FindFirstChildOfClass("ForceField") or os.clock() - (spawnedAt[player] or 0) < SPAWN_GRACE then
+		return nil
+	end
+	if (r.Position - home.Position).Magnitude > LEASH then
+		return nil
+	end
+	local d = (r.Position - position).Magnitude
+	return d < range and d or nil
+end
+
+local function chooseTarget()
+	local best, bestD = nil, math.huge
+	for _, p in Players:GetPlayers() do
+		local d = huntable(p, p == target and LOSE_SIGHT or SIGHT)
+		if d then
+			if p == target then
+				d *= 0.75 -- stick with the current prey unless another is clearly closer
+			end
+			if d < bestD then
+				best, bestD = p, d
+			end
+		end
+	end
+	target = best
+end
+
+---------------------------------------------------------------- movement
+local waypoints, waypointIndex, pathBusy, nextPath = nil, 1, false, 0
+
+local function requestPath(goal)
+	if pathBusy or os.clock() < nextPath then
+		return
+	end
+	pathBusy = true
+	nextPath = os.clock() + 0.7
+	task.spawn(function()
+		local path = PathfindingService:CreatePath({ AgentRadius = 2.5, AgentHeight = 8, AgentCanJump = false })
+		local ok = pcall(function()
+			path:ComputeAsync(position - Vector3.new(0, half - 1, 0), goal)
+		end)
+		if ok and path.Status == Enum.PathStatus.Success then
+			waypoints = path:GetWaypoints()
+			waypointIndex = 2
+		else
+			waypoints = nil
+		end
+		pathBusy = false
+	end)
+end
+
+local function clearTo(goal)
+	local to = flat(goal - position)
+	if to.Magnitude < 4 then
+		return true
+	end
+	local side = Vector3.new(-to.Unit.Z, 0, to.Unit.X) * 1.8
+	local low = position - Vector3.new(0, half - 2.5, 0)
+	return not solid(low + side, to) and not solid(low - side, to)
+end
+
+local function turnTo(dir, dt, rate)
+	local want = math.atan2(-dir.X, -dir.Z)
+	local diff = (want - yaw + math.pi) % (2 * math.pi) - math.pi
+	yaw += math.clamp(diff, -rate * dt, rate * dt)
+	return math.abs(diff)
+end
+
+local function facingVector()
+	return Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+end
+
+local function step(delta)
+	if delta.Magnitude < 1e-4 then
+		return
+	end
+	-- slide along walls
+	local probe = delta.Unit * (delta.Magnitude + 2.6)
+	local hit = solid(position - Vector3.new(0, half - 2.5, 0), probe)
+	if hit then
+		local n = flat(hit.Normal)
+		if n.Magnitude > 0.5 then
+			n = n.Unit
+			delta -= n * math.min(0, delta:Dot(n))
+		end
+	end
+	local nextPos = position + delta
+	-- stay on the ground; refuse cliffs and tall ledges
+	local ground = solid(nextPos + Vector3.new(0, 1, 0), Vector3.new(0, -half - 9, 0))
+	if ground then
+		local y = ground.Position.Y + half
+		if y - position.Y < 3.5 then
+			position = Vector3.new(nextPos.X, position.Y + math.clamp(y - position.Y, -0.6, 0.6), nextPos.Z)
+		end
+	end
+end
+
+local function travel(goal, speed, dt, stopAt)
+	local aim = goal
+	if clearTo(goal) then
+		waypoints = nil
+	else
+		requestPath(goal)
+		while waypoints and waypoints[waypointIndex] and flat(waypoints[waypointIndex].Position - position).Magnitude < 3 do
+			waypointIndex += 1
+		end
+		if waypoints and waypoints[waypointIndex] then
+			aim = waypoints[waypointIndex].Position
+		end
+	end
+	local to = flat(aim - position)
+	if to.Magnitude < 0.05 then
+		return
+	end
+	local off = turnTo(to, dt, TURN_SPEED)
+	local left = flat(goal - position).Magnitude - stopAt
+	if left > 0 then
+		-- slow through sharp turns so it runs in arcs instead of skating sideways
+		local pace = speed * math.clamp(1.25 - off * 0.8, 0.1, 1)
+		step(facingVector() * math.min(pace * dt, left))
+	end
+end
+
+---------------------------------------------------------------- attacks
+local function startAttack(kind)
+	attackId += 1
+	attack = { kind = kind, spec = ATTACKS[kind], t = 0, struck = {}, done = false }
+	model:SetAttribute("AttackKind", kind)
+	model:SetAttribute("AttackId", attackId) -- clients start the animation when this changes
+	setState("Attack")
+end
+
+local function hurt(player, humanoidHit, damage)
+	if not attack.struck[player] then
+		attack.struck[player] = true
+		humanoidHit:TakeDamage(damage) -- respects ForceFields
+	end
+end
+
+local function strike(spec)
+	local f = facingVector()
+	for _, p in Players:GetPlayers() do
+		local h, r = prey(p)
+		if h then
+			local to = r.Position - position
+			local d = flat(to).Magnitude
+			if d < spec.range and math.abs(to.Y) < half + 3 and (d < 3 or flat(to).Unit:Dot(f) > spec.facing) and not solid(position, to) then
+				hurt(p, h, spec.damage)
+			end
+		end
+	end
+end
+
+local function runAttack(dt)
+	local a, spec = attack, attack.spec
+	a.t += dt
+	local _, r = nil, nil
+	if target then
+		_, r = prey(target)
+	end
+	if a.t < spec.hit * 0.75 and r then
+		turnTo(flat(r.Position - position), dt, TURN_SPEED * 0.8) -- then it commits, so you can sidestep
+	end
+	if a.kind == "Lunge" then
+		if a.t >= spec.hit and a.t < spec.hit + spec.fly then
+			step(facingVector() * spec.speed * dt)
+			for _, p in Players:GetPlayers() do
+				local h, pr = prey(p)
+				if h and (pr.Position - position - facingVector() * 2).Magnitude < spec.radius + 1 then
+					hurt(p, h, spec.damage)
+				end
+			end
+			if next(a.struck) then
+				a.t = spec.hit + spec.fly -- land on the victim
+			end
+		end
+	elseif a.t >= spec.hit and not a.done then
+		a.done = true
+		strike(spec)
+	end
+	if a.t >= spec.total then
+		attack = nil
+		nextAttack = os.clock() + 0.25 + math.random() * 0.35
+	end
+end
+
+---------------------------------------------------------------- life and death
+local dead = false
+humanoid.HealthChanged:Connect(function(h)
+	if h > 0 or dead then
+		return
+	end
+	dead = true
+	attack = nil
+	target = nil
+	setState("Dead")
+	task.wait(RESPAWN_TIME)
+	position = home.Position
+	yaw = math.atan2(-look.X, -look.Z)
+	humanoid.Health = MAX_HEALTH
+	root.CFrame = home
+	setState("Idle")
+	dead = false
+end)
+
+---------------------------------------------------------------- think
+setState("Idle")
+local sinceLook = 0
+RunService.Heartbeat:Connect(function(dt)
+	if dead then
+		return
+	end
+	dt = math.min(dt, 0.1)
+	sinceLook += dt
+	if sinceLook > 0.25 then
+		sinceLook = 0
+		refreshFilter()
+		chooseTarget()
+	end
+
+	if attack then
+		runAttack(dt)
+	else
+		local _, r = nil, nil
+		if target then
+			_, r = prey(target)
+		end
+		if r then
+			local to = flat(r.Position - position)
+			local d = to.Magnitude
+			local now = os.clock()
+			local facing = d < 0.1 or to.Unit:Dot(facingVector()) > 0.85
+			local level = math.abs(r.Position.Y - position.Y) < half + 3
+			if d < 7.5 and facing and level and now > nextAttack then
+				startAttack(math.random() < 0.6 and "Swipe" or "Bite")
+			elseif d > LUNGE_MIN and d < LUNGE_MAX and facing and level and now > nextLunge and clearTo(r.Position) then
+				nextLunge = now + LUNGE_COOLDOWN + math.random() * 3
+				startAttack("Lunge")
+			else
+				setState("Chase")
+				travel(r.Position, RUN_SPEED, dt, STOP_DISTANCE)
+			end
+		elseif flat(home.Position - position).Magnitude > 2 then
+			setState("Return")
+			travel(home.Position, WALK_SPEED, dt, 0)
+			humanoid.Health = math.min(MAX_HEALTH, humanoid.Health + 20 * dt)
+		else
+			setState("Idle")
+			turnTo(look, dt, 1)
+		end
+	end
+	root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+end)
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX20"><Properties><string name="Name">MurkhideGame</string><ProtectedString name="Source"><![CDATA[-- Keeps players safe while they are on the title screen, and tells a player's client when Murkhide
+-- killed them so it can play the jumpscare. (MurkhideAI ignores anyone with a ForceField.)
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local HEAD_START = 4 -- seconds of safety after pressing Play
+
+local playEvent = ReplicatedStorage:WaitForChild("MurkhidePlay")
+local scareEvent = ReplicatedStorage:WaitForChild("MurkhideScare")
+local monster = workspace:WaitForChild("Murkhide")
+local monsterRoot = monster:WaitForChild("Root")
+
+local function onCharacter(player, character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not root or not humanoid then
+		return
+	end
+	if not player:GetAttribute("Playing") then
+		local shield = Instance.new("ForceField")
+		shield.Name = "MenuShield"
+		shield.Visible = false
+		shield.Parent = character
+		root.Anchored = true
+	end
+	humanoid.Died:Connect(function()
+		local near = (root.Position - monsterRoot.Position).Magnitude < 16
+		if near and monster:GetAttribute("State") == "Attack" then
+			scareEvent:FireClient(player)
+		end
+	end)
+end
+
+local function onPlayer(player)
+	player.CharacterAdded:Connect(function(character)
+		onCharacter(player, character)
+	end)
+	if player.Character then
+		onCharacter(player, player.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayer, p)
+end
+
+playEvent.OnServerEvent:Connect(function(player)
+	if player:GetAttribute("Playing") then
+		return
+	end
+	player:SetAttribute("Playing", true)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if root then
+		root.Anchored = false
+	end
+	task.wait(HEAD_START)
+	local shield = character and character:FindFirstChild("MenuShield")
+	if shield then
+		shield:Destroy()
+	end
+end)
+]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX21"><Properties><string name="Name">MurkhideShop</string><ProtectedString name="Source"><![CDATA[-- Money, purchases, saving, and what every shop item does. All of it is decided here; the shop screen
+-- only asks. Attributes on each player: Bones (money), Has_<item> (how many they own), and Loaded
+-- (true once their save has been read, or reading it has failed).
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataStoreService = game:GetService("DataStoreService")
+local Debris = game:GetService("Debris")
+
+---------------------------------------------------------------- tuning
+local START_BONES = 100
+local BONES_PER_SECOND = 1
+local BONES_WHILE_HUNTED = 3 -- a second, while it is after someone within 60 studs of you
+local KILL_REWARD = 400 -- for everyone who hurt it
+local BASE_SPEED, BOOTS_SPEED, ADRENALINE_SPEED = 16, 3, 9
+local BASE_HEALTH, VEST_HEALTH = 100, 150
+local EFFECT_TIME = 8 -- adrenaline and ghost jar
+local MAX_STACK = 9
+local AUTOSAVE = 90 -- seconds
+local SAVE_NAME = "MurkhideSave_v1" -- changing this starts everyone from nothing
+
+local Items = require(ReplicatedStorage:WaitForChild("MurkhideItems"))
+local buy = ReplicatedStorage:WaitForChild("MurkhideBuy")
+local monster = workspace:WaitForChild("Murkhide")
+local monsterRoot = monster:WaitForChild("Root")
+local monsterHumanoid = monster:WaitForChild("Humanoid")
+
+local hurtBy = {} -- players who damaged it this life
+local boostUntil = {}
+local ready = {} -- [player][item] = time it can be used again
+
+local function has(player, id)
+	return player:GetAttribute("Has_" .. id) or 0
+end
+local function give(player, amount)
+	player:SetAttribute("Bones", (player:GetAttribute("Bones") or 0) + amount)
+end
+local function body(player)
+	local c = player.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if h and r and h.Health > 0 then
+		return c, h, r
+	end
+	return nil
+end
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local function sound(file, speed, volume, parent)
+	local s = Instance.new("Sound")
+	s.SoundId = "rbxasset://sounds/" .. file
+	s.PlaybackSpeed = speed
+	s.Volume = volume
+	s.RollOffMaxDistance = 150
+	s.Parent = parent
+	s:Play()
+	Debris:AddItem(s, 6)
+end
+local function wound(player, damage)
+	if monsterHumanoid.Health > 0 then
+		hurtBy[player] = true
+		monsterHumanoid:TakeDamage(damage)
+		return true
+	end
+	return false
+end
+
+local function applyPerks(player)
+	local _, h = body(player)
+	if not h then
+		return
+	end
+	local speed = BASE_SPEED
+	if has(player, "Boots") > 0 then
+		speed += BOOTS_SPEED
+	end
+	if (boostUntil[player] or 0) > os.clock() then
+		speed += ADRENALINE_SPEED
+	end
+	h.WalkSpeed = speed
+	local maxHealth = has(player, "Vest") > 0 and VEST_HEALTH or BASE_HEALTH
+	if h.MaxHealth < maxHealth then
+		local gain = maxHealth - h.MaxHealth
+		h.MaxHealth = maxHealth
+		h.Health += gain
+	end
+end
+
+---------------------------------------------------------------- what items do
+-- each returns true if it was really used (so a wasted press costs nothing)
+local USE = {}
+local COOLDOWN = { Bandage = 1, Adrenaline = 1, Trap = 1, Ghost = 1, Machete = 0.6, Rifle = 2.2 }
+
+function USE.Bandage(player)
+	local _, h, r = body(player)
+	if h.Health >= h.MaxHealth then
+		return false
+	end
+	h.Health = math.min(h.MaxHealth, h.Health + 50)
+	sound("volume_slider.ogg", 0.8, 1, r)
+	return true
+end
+
+function USE.Adrenaline(player)
+	local _, _, r = body(player)
+	if (boostUntil[player] or 0) > os.clock() then
+		return false
+	end
+	boostUntil[player] = os.clock() + EFFECT_TIME
+	applyPerks(player)
+	sound("swoosh.wav", 0.7, 1, r)
+	task.delay(EFFECT_TIME + 0.05, applyPerks, player)
+	return true
+end
+
+function USE.Ghost(player)
+	local c, _, r = body(player)
+	if c:FindFirstChildOfClass("ForceField") then
+		return false
+	end
+	local shield = Instance.new("ForceField") -- MurkhideAI ignores anyone who has one
+	shield.Name = "GhostJar"
+	shield.Visible = false
+	shield.Parent = c
+	local before = {}
+	for _, p in c:GetDescendants() do
+		if p:IsA("BasePart") or p:IsA("Decal") then
+			before[p] = p.Transparency
+			p.Transparency = math.max(p.Transparency, 0.75)
+		end
+	end
+	sound("electronicpingshort.wav", 0.4, 1, r)
+	task.delay(EFFECT_TIME, function()
+		shield:Destroy()
+		for p, value in before do
+			p.Transparency = value
+		end
+	end)
+	return true
+end
+
+function USE.Trap(player)
+	local c, _, r = body(player)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { c, monster }
+	local hit = workspace:Raycast(r.Position + r.CFrame.LookVector * 3, Vector3.new(0, -12, 0), params)
+	if not hit then
+		return false
+	end
+	local trap = Instance.new("Model")
+	trap.Name = "BearTrap"
+	local handle = Items.Build("Trap", trap)
+	trap.PrimaryPart = handle
+	trap:PivotTo(CFrame.new(hit.Position + Vector3.new(0, 0.1, 0)))
+	for _, p in trap:GetChildren() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+		end
+	end
+	trap.Parent = workspace
+	sound("switch.wav", 0.6, 1, handle)
+	task.spawn(function()
+		local placed = os.clock()
+		while os.clock() - placed < 120 do
+			local near = flat(monsterRoot.Position - handle.Position).Magnitude < 3.5
+			if near and wound(player, 75) then
+				sound("snap.wav", 0.7, 2, handle)
+				sound("collide.wav", 1.3, 1.5, handle)
+				for _, p in trap:GetChildren() do -- jaws shut
+					if p.Name == "Detail" and p.Size.Y > 0.5 and p.Size.X < 0.11 then
+						p.CFrame = CFrame.new(handle.Position:Lerp(p.Position, 0.35) + Vector3.new(0, 0.3, 0)) * p.CFrame.Rotation
+					end
+				end
+				task.wait(1.5)
+				break
+			end
+			task.wait(0.05)
+		end
+		trap:Destroy()
+	end)
+	return true
+end
+
+-- is it roughly where the player is facing?
+local function facing(r, limit)
+	local to = flat(monsterRoot.Position - r.Position)
+	return to.Magnitude < 3 or to.Unit:Dot(flat(r.CFrame.LookVector).Unit) > limit
+end
+
+function USE.Machete(player, tool)
+	local _, _, r = body(player)
+	local swing = Instance.new("StringValue") -- the standard Animate script plays its slash for this
+	swing.Name = "toolanim"
+	swing.Value = "Slash"
+	swing.Parent = tool
+	sound("swordslash.wav", 0.9, 0.8, r)
+	task.delay(0.15, function()
+		if body(player) and (monsterRoot.Position - r.Position).Magnitude < 11 and facing(r, 0.2) and wound(player, 35) then
+			sound("splat.wav", 0.8, 1.5, r)
+		end
+	end)
+	return true
+end
+
+function USE.Rifle(player, tool)
+	local c, _, r = body(player)
+	local handle = tool:FindFirstChild("Handle")
+	local from = r.Position + Vector3.new(0, 1, 0)
+	local params = RaycastParams.new()
+	params.FilterDescendantsInstances = { c, monster }
+	-- aims for you, as long as you face it and nothing is in the way
+	local to = monsterRoot.Position + Vector3.new(0, 1.5, 0) - from
+	local aimed = to.Magnitude < 140 and facing(r, 0.6) and not workspace:Raycast(from, to, params)
+	local finish = aimed and from + to or from + r.CFrame.LookVector * 120
+	if aimed then
+		wound(player, 60)
+	else
+		local hit = workspace:Raycast(from, finish - from, params)
+		finish = hit and hit.Position or finish
+	end
+	local start = handle and (handle.CFrame * CFrame.new(0, 0.44, -3)).Position or from
+	local tracer = Instance.new("Part")
+	tracer.Name = "Tracer"
+	tracer.Anchored = true
+	tracer.CanCollide = false
+	tracer.CanQuery = false
+	tracer.CanTouch = false
+	tracer.Material = Enum.Material.Neon
+	tracer.Color = Color3.fromRGB(255, 200, 110)
+	tracer.Size = Vector3.new(0.08, 0.08, (finish - start).Magnitude)
+	tracer.CFrame = CFrame.lookAt((start + finish) / 2, finish)
+	local flash = Instance.new("PointLight")
+	flash.Color = Color3.fromRGB(255, 190, 100)
+	flash.Brightness = 6
+	flash.Range = 22
+	flash.Parent = handle or r
+	tracer.Parent = workspace
+	Debris:AddItem(tracer, 0.07)
+	Debris:AddItem(flash, 0.07)
+	sound("impact_explosion_03.mp3", 1.9, 1.2, r)
+	sound("snap.wav", 0.6, 1.5, r)
+	task.delay(1.3, function()
+		if handle and handle.Parent then
+			sound("switch.wav", 0.6, 1, handle)
+		end
+	end)
+	return true
+end
+
+---------------------------------------------------------------- tools in the backpack
+local function findTool(player, id)
+	for _, place in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+		for _, t in place:GetChildren() do
+			if t:IsA("Tool") and t:GetAttribute("Item") == id then
+				return t
+			end
+		end
+	end
+	return nil
+end
+
+local refresh
+local function activate(player, item, tool)
+	local id = item.id
+	local now = os.clock()
+	local mine = ready[player]
+	if not mine or not body(player) or tool.Parent ~= player.Character or has(player, id) < 1 or now < (mine[id] or 0) then
+		return
+	end
+	if USE[id](player, tool) then
+		mine[id] = now + COOLDOWN[id]
+		if item.kind == "use" then
+			player:SetAttribute("Has_" .. id, has(player, id) - 1)
+			refresh(player)
+		end
+	end
+end
+
+function refresh(player)
+	local backpack = player:FindFirstChildOfClass("Backpack")
+	if not backpack or not player.Character then
+		return
+	end
+	for _, item in Items.List do
+		if item.kind ~= "perk" then
+			local count = has(player, item.id)
+			local tool = findTool(player, item.id)
+			if count < 1 then
+				if tool then
+					tool:Destroy()
+				end
+			else
+				if not tool then
+					tool = Instance.new("Tool")
+					tool:SetAttribute("Item", item.id)
+					tool.CanBeDropped = false
+					tool.ToolTip = item.text
+					Items.Build(item.id, tool)
+					tool.Activated:Connect(function()
+						activate(player, item, tool)
+					end)
+					tool.Parent = backpack
+				end
+				tool.Name = count > 1 and item.name .. " x" .. count or item.name
+			end
+		end
+	end
+	applyPerks(player)
+end
+
+---------------------------------------------------------------- saving
+-- Works once the game is published. Anywhere else the game still runs, it just forgets.
+local opened, store = pcall(function()
+	return DataStoreService:GetDataStore(SAVE_NAME)
+end)
+if not opened then
+	warn("Murkhide: saving is off until the game is published (" .. tostring(store) .. ")")
+	store = nil
+end
+local canSave = {} -- only players whose save was read: never write over one we couldn't see
+
+local function load(player)
+	if not store then
+		return
+	end
+	for try = 1, 3 do
+		local ok, data = pcall(store.GetAsync, store, tostring(player.UserId))
+		if ok then
+			if type(data) == "table" then
+				if type(data.bones) == "number" then
+					player:SetAttribute("Bones", math.max(0, math.floor(data.bones)))
+				end
+				local owned = type(data.items) == "table" and data.items or {}
+				for _, item in Items.List do
+					local count = owned[item.id]
+					if type(count) == "number" and count > 0 then
+						player:SetAttribute("Has_" .. item.id, math.min(math.floor(count), item.kind == "use" and MAX_STACK or 1))
+					end
+				end
+			end
+			canSave[player] = true
+			return
+		end
+		if try == 3 then
+			warn("Murkhide: couldn't read " .. player.Name .. "'s save, so this visit won't be saved: " .. tostring(data))
+		else
+			task.wait(try)
+		end
+	end
+end
+
+local function save(player)
+	if not canSave[player] then
+		return
+	end
+	local data = { bones = player:GetAttribute("Bones") or 0, items = {} }
+	for _, item in Items.List do
+		local count = has(player, item.id)
+		if count > 0 then
+			data.items[item.id] = count
+		end
+	end
+	for try = 1, 3 do
+		local ok, problem = pcall(store.SetAsync, store, tostring(player.UserId), data)
+		if ok then
+			return
+		end
+		if try == 3 then
+			warn("Murkhide: couldn't save " .. player.Name .. ": " .. tostring(problem))
+		else
+			task.wait(try)
+		end
+	end
+end
+
+---------------------------------------------------------------- buying
+buy.OnServerInvoke = function(player, id)
+	local item = type(id) == "string" and Items.ById[id]
+	if not item or not player:GetAttribute("Playing") then
+		return false, "Not available."
+	elseif not player:GetAttribute("Loaded") then
+		return false, "Still loading your save. Try again in a moment."
+	end
+	local owned = has(player, id)
+	if item.kind ~= "use" and owned > 0 then
+		return false, "You already own this."
+	elseif owned >= MAX_STACK then
+		return false, "You can't carry any more."
+	end
+	local bones = player:GetAttribute("Bones") or 0
+	if bones < item.price then
+		return false, "You need " .. (item.price - bones) .. " more bones."
+	end
+	player:SetAttribute("Bones", bones - item.price)
+	player:SetAttribute("Has_" .. id, owned + 1)
+	refresh(player)
+	return true, item.name .. " is yours."
+end
+
+---------------------------------------------------------------- players and income
+local function onPlayer(player)
+	ready[player] = {}
+	player:SetAttribute("Bones", START_BONES)
+	local function spawned(character)
+		if character:WaitForChild("Humanoid", 10) then
+			boostUntil[player] = nil
+			player:WaitForChild("Backpack", 10)
+			refresh(player)
+		end
+	end
+	player.CharacterAdded:Connect(spawned)
+	load(player)
+	player:SetAttribute("Loaded", true)
+	if player.Character then
+		spawned(player.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayer, p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	save(p)
+	ready[p], boostUntil[p], hurtBy[p], canSave[p] = nil, nil, nil, nil
+end)
+game:BindToClose(function() -- the server is shutting down: save everyone at once
+	local waiting = 0
+	for _, p in Players:GetPlayers() do
+		waiting += 1
+		task.spawn(function()
+			save(p)
+			waiting -= 1
+		end)
+	end
+	local started = os.clock()
+	while waiting > 0 and os.clock() - started < 25 do
+		task.wait()
+	end
+end)
+task.spawn(function()
+	while task.wait(AUTOSAVE) do
+		for _, p in Players:GetPlayers() do
+			task.spawn(save, p)
+		end
+	end
+end)
+
+local slain = false
+monsterHumanoid.HealthChanged:Connect(function(h)
+	if h <= 0 and not slain then
+		slain = true
+		for p in hurtBy do
+			if p.Parent then
+				give(p, KILL_REWARD)
+			end
+		end
+		table.clear(hurtBy)
+	elseif h > 0 then
+		slain = false
+	end
+end)
+
+while task.wait(1) do
+	local state = monster:GetAttribute("State")
+	local hunting = state == "Chase" or state == "Attack"
+	for _, p in Players:GetPlayers() do
+		local _, _, r = body(p)
+		if r and p:GetAttribute("Playing") and p:GetAttribute("Loaded") then
+			local hunted = hunting and (r.Position - monsterRoot.Position).Magnitude < 60
+			give(p, hunted and BONES_WHILE_HUNTED or BONES_PER_SECOND)
+		end
+	end
+end
+]]></ProtectedString></Properties></Item>
+</Item>
+<Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX23"><Properties><string name="Name">MurkhideClient</string><ProtectedString name="Source"><![CDATA[-- Builds Murkhide on this client and animates it: breathing, watching, running, attacking, dying.
+-- Where it goes and who it hits is decided by ServerScriptService.MurkhideAI.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Players = game:GetService("Players")
+
+local Sculptor = require(ReplicatedStorage:WaitForChild("MurkhideSculptor"))
+local model = workspace:WaitForChild("Murkhide")
+local root = model:WaitForChild("Root")
+
+local LOOK_RANGE = 90
+local STRIDE = 8.4 -- studs per full gait cycle
+-- keep in step with ATTACKS in MurkhideAI
+local TIMES = {
+	Swipe = { hit = 0.5, total = 1.15 },
+	Bite = { hit = 0.45, total = 1.05 },
+	Lunge = { hit = 0.55, fly = 0.45, total = 1.6 },
+}
+
+local visual = Instance.new("Folder")
+visual.Name = "Visual"
+visual.Parent = model
+local pieces, tris, seconds = Sculptor.Build(visual)
+model:SetAttribute("Triangles", tris)
+model:SetAttribute("BuildSeconds", seconds)
+
+local sin, abs, noise, clamp, rad = math.sin, math.abs, math.noise, math.clamp, math.rad
+local function ramp(a, b, x)
+	local t = clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+
+-- pose: bone name -> summed rotation (and shift), rebuilt every frame
+local turn, shift = {}, {}
+local ZERO = Vector3.zero
+local function add(name, x, y, z)
+	turn[name] = (turn[name] or ZERO) + Vector3.new(x, y or 0, z or 0)
+end
+local function move(name, x, y, z)
+	shift[name] = (shift[name] or ZERO) + Vector3.new(x, y, z)
+end
+
+local smoothed = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0)
+local lastPos = smoothed.Position
+local lastLook = smoothed.LookVector
+local speed, gait, phase = 0, 0, 0
+local yaw, pitch, snarl, flinch, fall = 0, 0, 0, 0, 0
+local nextSnarl, snarlEnd = os.clock() + 5, 0
+
+local attackKind, attackStart, attackArm = nil, 0, 1
+model:GetAttributeChangedSignal("AttackId"):Connect(function()
+	attackKind = model:GetAttribute("AttackKind")
+	attackStart = os.clock()
+	attackArm = -attackArm
+end)
+
+task.spawn(function()
+	local humanoid = model:WaitForChild("Humanoid", 30)
+	if humanoid then
+		local last = humanoid.Health
+		humanoid.HealthChanged:Connect(function(h)
+			if h < last - 1 then
+				flinch = 1
+			end
+			last = h
+		end)
+	end
+end)
+
+-- one limb through a stride: planted for half the cycle, lifted and swung forward for the other half
+local function limb(p, swing)
+	p %= 1
+	if p < 0.5 then
+		return swing * (1 - 4 * p), 0
+	end
+	local t = (p - 0.5) * 2
+	return -swing + 2 * swing * ramp(0, 1, t), sin(t * math.pi)
+end
+
+local function animateAttack(t)
+	local times = attackKind and TIMES[attackKind]
+	if not times or t > times.total then
+		attackKind = nil
+		return 0, 0
+	end
+	local hit = times.hit
+	local out = 1 - ramp(times.total - 0.4, times.total, t)
+	if attackKind == "Swipe" then
+		local wind = ramp(0, hit * 0.75, t) * (1 - ramp(hit * 0.8, hit + 0.05, t))
+		local slash = ramp(hit * 0.8, hit + 0.08, t) * out
+		local n, x = attackArm > 0 and "R" or "L", attackArm
+		local other = attackArm > 0 and "L" or "R"
+		add("Chest", 0.28 * wind - 0.16 * slash, x * (-0.35 * wind + 0.4 * slash))
+		add("Shoulder" .. n, 1.55 * wind + 0.75 * slash, x * 0.9 * slash, x * (0.75 * wind - 0.15 * slash))
+		add("Elbow" .. n, 0.75 * wind + 0.1 * slash)
+		add("Hand" .. n, 0.5 * wind - 0.35 * slash)
+		add("Fingers" .. n, 0.5 * wind - 0.5 * slash)
+		add("Shoulder" .. other, -0.28 * wind + 0.16 * slash)
+		add("Jaw", -0.45 * (wind + slash * 0.6))
+	elseif attackKind == "Bite" then
+		local wind = ramp(0, hit * 0.7, t) * (1 - ramp(hit * 0.7, hit, t))
+		local snap = ramp(hit * 0.7, hit, t) * out
+		move("Chest", 0, 0.2 * wind - 0.35 * snap, 0.45 * wind - 0.6 * snap)
+		move("Neck", 0, 0, 0.2 * wind - 0.4 * snap)
+		add("Spine", 0.1 * wind - 0.12 * snap)
+		add("Chest", 0.15 * wind - 0.15 * snap)
+		add("Neck", 0.35 * wind - 0.2 * snap)
+		add("Head", 0.1 * wind + 0.15 * snap, 0, 0.22 * attackArm * snap)
+		add("Jaw", -0.6 * ramp(0, hit * 0.6, t) * (1 - ramp(hit - 0.02, hit + 0.08, t)) + 0.15 * snap)
+		for _, n in { "R", "L" } do
+			add("Shoulder" .. n, -0.25 * wind + 0.15 * snap)
+			add("Elbow" .. n, 0.1 * wind + 0.25 * snap)
+			add("Hand" .. n, -0.15 * snap)
+		end
+	else
+		local crouch = ramp(0, hit * 0.8, t) * (1 - ramp(hit * 0.85, hit + 0.08, t))
+		local air = ramp(hit, hit + 0.12, t) * (1 - ramp(hit + times.fly - 0.05, hit + times.fly + 0.15, t))
+		local f = clamp((t - hit) / times.fly, 0, 1)
+		local land = ramp(hit + times.fly, hit + times.fly + 0.12, t) * out
+		local sink = crouch + land * 0.7
+		add("Chest", -0.1 * sink + 0.2 * air)
+		add("Neck", 0.15 * sink)
+		add("Jaw", -0.5 * (crouch + air) - 0.1 * land)
+		for _, s in { { "R", 1 }, { "L", -1 } } do
+			local n, x = s[1], s[2]
+			add("Shoulder" .. n, -0.3 * sink + 1.15 * air, 0, x * (0.15 * sink + 0.3 * air))
+			add("Elbow" .. n, 0.65 * sink + 0.2 * air)
+			add("Hand" .. n, -0.3 * sink + 0.3 * air)
+			add("Fingers" .. n, 0.4 * air)
+			add("Hip" .. n, 0.4 * sink - 0.75 * air)
+			add("Knee" .. n, -0.72 * sink + 0.35 * air)
+			add("Hock" .. n, 0.5 * sink - 0.4 * air)
+			add("Foot" .. n, -0.18 * sink - 0.3 * air)
+		end
+		return -0.55 * sink + 3.2 * sin(f * math.pi), 1
+	end
+	return 0, 1
+end
+
+local function update(dt)
+	local t = os.clock()
+	local state = model:GetAttribute("State")
+	table.clear(turn)
+	table.clear(shift)
+
+	-- follow the server's position smoothly
+	local goal = root.CFrame * CFrame.new(0, -root.Size.Y / 2, 0)
+	if (goal.Position - smoothed.Position).Magnitude > 30 then
+		smoothed = goal
+		lastPos = goal.Position
+	end
+	smoothed = smoothed:Lerp(goal, 1 - math.exp(-dt * 13))
+	local moved = (smoothed.Position - lastPos) * Vector3.new(1, 0, 1)
+	local lookNow = smoothed.LookVector
+	local turned = abs(lastLook:Cross(lookNow).Y)
+	lastPos = smoothed.Position
+	lastLook = lookNow
+	speed += (moved.Magnitude / math.max(dt, 1e-3) - speed) * (1 - math.exp(-dt * 10))
+
+	local lift, busy = animateAttack(t - attackStart)
+	local lunging = attackKind == "Lunge"
+	local wantGait = lunging and 0 or clamp(math.max(speed / 7, turned / math.max(dt, 1e-3) * 0.35), 0, 1)
+	gait += (wantGait - gait) * (1 - math.exp(-dt * 9))
+	phase = (phase + (moved.Magnitude + turned * 2.5) / STRIDE) % 1
+
+	-- diagonal gait: right hand with left foot
+	local drop = 0
+	if gait > 0.01 and state ~= "Dead" then
+		for _, s in { { "L", 0 }, { "R", 0.5 } } do
+			local n = s[1]
+			local a, up = limb(phase + s[2], 0.4)
+			a *= gait
+			up *= gait
+			if up == 0 then
+				drop = math.max(drop, 5.2 * (1 - math.cos(a)))
+			end
+			add("Hip" .. n, a + 0.15 * up)
+			add("Knee" .. n, -0.75 * up)
+			add("Hock" .. n, 0.55 * up)
+			add("Foot" .. n, -a * 0.8 - 0.3 * up)
+			if not (attackKind == "Swipe" and (attackArm > 0) == (n == "R")) then
+				local b, lifted = limb(phase + s[2] + 0.5, 0.3)
+				b *= gait
+				lifted *= gait
+				add("Shoulder" .. n, b + 0.1 * lifted)
+				add("Elbow" .. n, 0.5 * lifted)
+				add("Hand" .. n, -b * 0.5 - 0.7 * lifted)
+				add("Fingers" .. n, -0.3 * lifted)
+			end
+		end
+		local w = phase * math.pi * 2
+		add("Spine", 0.035 * gait * sin(w * 2), 0.06 * gait * sin(w), 0.04 * gait * math.cos(w))
+		add("Chest", -0.03 * gait * sin(w * 2 + 0.6), -0.1 * gait * sin(w))
+		add("Neck", 0.03 * gait * sin(w * 2 + 1.4), 0.05 * gait * sin(w))
+	end
+
+	-- look at the nearest character
+	local targetYaw, targetPitch, near = noise(t * 0.13, 4) * 0.7, noise(t * 0.11, 9) * 0.25, math.huge
+	for _, p in Players:GetPlayers() do
+		local head = p.Character and p.Character:FindFirstChild("Head")
+		if head then
+			local q = smoothed:PointToObjectSpace(head.Position) - Vector3.new(0, 7.2, -2.5)
+			if q.Magnitude < near and q.Magnitude < LOOK_RANGE then
+				near = q.Magnitude
+				targetYaw = clamp(math.atan2(-q.X, -q.Z), -1.15, 1.15)
+				targetPitch = clamp(math.atan2(q.Y, math.sqrt(q.X ^ 2 + q.Z ^ 2)), -0.6, 0.45)
+			end
+		end
+	end
+	local k = 1 - math.exp(-dt * 3.5)
+	yaw += (targetYaw - yaw) * k
+	pitch += (targetPitch - pitch) * k
+
+	if t > nextSnarl and busy == 0 then
+		snarlEnd = t + 1.3
+		nextSnarl = t + (state == "Chase" and 3 or 9) + math.random() * 4
+	end
+	snarl += ((t < snarlEnd and state ~= "Dead" and 1 or 0) - snarl) * (1 - math.exp(-dt * 7))
+	flinch *= math.exp(-dt * 5)
+	fall += ((state == "Dead" and 1 or 0) - fall) * (1 - math.exp(-dt * (state == "Dead" and 3.5 or 20)))
+	local alive = 1 - fall
+
+	local rate = 1.5 + 2.5 * gait
+	local b = sin(t * rate) * alive
+	local shake = (snarl * 0.025 + flinch * 0.06) * sin(t * 31)
+	add("Spine", rad(0.9) * b, 0, rad(1.5) * noise(t * 0.25, 1.7) * alive)
+	add("Chest", rad(1.3) * b + snarl * 0.04 + flinch * 0.14, yaw * 0.12 * alive)
+	add("Neck", (pitch * 0.4 + rad(1.2) * sin(t * rate - 0.6)) * alive - 0.35 * fall, yaw * 0.4 * alive)
+	add("Head", (pitch * 0.6 + snarl * 0.14) * alive, yaw * 0.48 * alive + shake, rad(6) * noise(t * 0.3, 6) * alive + shake)
+	add("Jaw", 0.2 + 0.03 * b - snarl * 0.34 - flinch * 0.3 + shake - 0.3 * fall)
+	for _, s in { { "R", 1 }, { "L", -1 } } do
+		local n, x = s[1], s[2]
+		add("Shoulder" .. n, -rad(2.2) * b - flinch * 0.14 + 0.5 * fall, -yaw * 0.12 * alive, x * rad(0.8) * b)
+		add("Elbow" .. n, rad(1) * b + 0.5 * fall)
+		add("Hand" .. n, rad(3) * noise(t * 0.5, x * 5) * alive - 0.4 * fall)
+		add("Fingers" .. n, -abs(noise(t * 0.9, x * 11)) * 0.4 * alive - snarl * 0.2 - 0.5 * fall)
+		add("Hip" .. n, 0.5 * fall)
+		add("Knee" .. n, -0.6 * fall)
+	end
+	for i = 1, 4 do
+		local sway = (1 + gait * 0.6) * alive
+		add("Tail" .. i, sin(t * 0.9 - i * 0.7) * 0.05 * alive, sin(t * (0.75 + 2 * gait) - i * 0.75) * (0.05 + 0.045 * i) * sway)
+	end
+
+	-- dying: it topples onto its side
+	local ground = smoothed * CFrame.new(0, lift - drop + 1.5 * fall, 0) * CFrame.Angles(0, 0, 1.45 * fall)
+	Sculptor.Pose(pieces, ground, turn, shift)
+end
+
+RunService.RenderStepped:Connect(update)
+model:SetAttribute("Ready", true)
+]]></ProtectedString></Properties></Item>
+<Item class="LocalScript" referent="RBX24"><Properties><string name="Name">MurkhideHorror</string><ProtectedString name="Source"><![CDATA[-- Title screen, jumpscares, night mood, sound and HUD. Everything here is local to this player.
+-- The scares use the real 3D monster: it is borrowed from the map for a moment and posed on a dark
+-- private stage far away, in front of the camera.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local Lighting = game:GetService("Lighting")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+local Debris = game:GetService("Debris")
+
+---------------------------------------------------------------- tuning
+local TITLE = "MURKHIDE"
+local VOLUME = 1 -- everything, 0 to 1
+local AMBUSH_FIRST = { 22, 35 } -- seconds until the first random jumpscare
+local AMBUSH_EVERY = { 35, 75 } -- seconds between the ones after that
+local AMBUSH_MIN_DISTANCE = 30 -- never blind a player who is about to be hit
+local NIGHT_LEVEL = 2.4 -- how well you can see without the torch
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = workspace.CurrentCamera
+local playEvent = ReplicatedStorage:WaitForChild("MurkhidePlay")
+local scareEvent = ReplicatedStorage:WaitForChild("MurkhideScare")
+local Sculptor = require(ReplicatedStorage:WaitForChild("MurkhideSculptor"))
+local monster = workspace:WaitForChild("Murkhide")
+local monsterRoot = monster:WaitForChild("Root")
+
+local rng = Random.new()
+local sin, noise, clamp, exp = math.sin, math.noise, math.clamp, math.exp
+local V = Vector3.new
+local RED, BONE, BLACK, WHITE = Color3.fromRGB(170, 12, 10), Color3.fromRGB(226, 214, 190), Color3.new(0, 0, 0), Color3.new(1, 1, 1)
+
+local function ramp(a, b, x)
+	local t = clamp((x - a) / (b - a), 0, 1)
+	return t * t * (3 - 2 * t)
+end
+local function mix(a, b, t)
+	return a + (b - a) * t
+end
+local function tween(object, time, goal, style)
+	local t = TweenService:Create(object, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
+	t:Play()
+	return t
+end
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in props do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+
+---------------------------------------------------------------- sound (built-in clips, bent out of shape)
+local master = make("SoundGroup", { Name = "Murkhide", Volume = VOLUME }, SoundService)
+local function sound(file, speed, volume, fx, parent)
+	local s = make("Sound", {
+		SoundId = "rbxasset://sounds/" .. file,
+		PlaybackSpeed = speed,
+		Volume = volume,
+		SoundGroup = master,
+		RollOffMaxDistance = 140,
+	}, parent or SoundService)
+	if fx and fx.grit then
+		make("DistortionSoundEffect", { Level = fx.grit, Priority = 2 }, s)
+	end
+	if fx and fx.echo then
+		make("ReverbSoundEffect", { DecayTime = fx.echo, WetLevel = -4, DryLevel = 0, Priority = 1 }, s)
+	end
+	return s
+end
+local function play(...)
+	local s = sound(...)
+	s:Play()
+	Debris:AddItem(s, 12)
+	return s
+end
+local function scream(power)
+	play("impact_explosion_03.mp3", 0.85, 0.9 * power, { grit = 0.5 })
+	play("uuhhh.mp3", 0.42, 2 * power, { grit = 0.92, echo = 1.5 })
+	play("uuhhh.mp3", 0.3, 2 * power, { grit = 0.9 })
+	play("ouch.ogg", 0.36, 1.6 * power, { grit = 0.92, echo = 2 })
+	play("unsheath.wav", 0.55, 1.5 * power, { grit = 0.85, echo = 1.5 })
+	play("swordslash.wav", 0.4, 1.4 * power, { grit = 0.8 })
+	play("Rocket whoosh 01.wav", 2.1, 1 * power, { grit = 0.7 })
+end
+local function thunder()
+	play("impact_explosion_03.mp3", 0.38, 0.55, { echo = 6 })
+end
+local wind = sound("action_falling.ogg", 0.32, 0.35, { echo = 5 })
+wind.Looped = true
+wind:Play()
+local heart = sound("action_jump_land.mp3", 0.5, 1)
+-- warm the clips up so the first scream is not late
+for _, f in { "impact_explosion_03.mp3", "uuhhh.mp3", "ouch.ogg", "unsheath.wav", "swordslash.wav", "Rocket whoosh 01.wav", "swordlunge.wav", "switch.wav", "snap.wav", "splat.wav" } do
+	play(f, 1, 0)
+end
+
+---------------------------------------------------------------- light
+-- The stage is lit by the sun and ambient light only: lamps can take a second to appear after the
+-- camera jumps, far too late for a jumpscare.
+local atmosphere = Lighting:FindFirstChildOfClass("Atmosphere") or make("Atmosphere", {}, Lighting)
+atmosphere.Offset = 0
+atmosphere.Color = Color3.fromRGB(40, 46, 56)
+atmosphere.Decay = Color3.fromRGB(12, 14, 18)
+atmosphere.Glare = 0
+atmosphere.Haze = 2
+local grade = make("ColorCorrectionEffect", { Name = "MurkhideGrade" }, Lighting)
+for _, name in { "SunRaysEffect", "DepthOfFieldEffect" } do
+	local e = Lighting:FindFirstChildOfClass(name)
+	if e then
+		e.Enabled = false
+	end
+end
+Lighting.EnvironmentDiffuseScale = 0.15
+Lighting.EnvironmentSpecularScale = 0.25
+
+local STAGE_TINT = Color3.fromRGB(255, 175, 150)
+-- hour moves the light from a low side angle (7) to straight in the face (12)
+local function stageLight(hour, brightness, fill)
+	Lighting.ClockTime = hour
+	Lighting.GeographicLatitude = -60
+	Lighting.Brightness = brightness
+	local c = Color3.fromRGB(fill, fill * 0.5, fill * 0.5)
+	Lighting.Ambient, Lighting.OutdoorAmbient = c, c
+	atmosphere.Density = 0
+	grade.Contrast, grade.Saturation, grade.TintColor = 0.35, -0.1, STAGE_TINT
+end
+local function nightLight()
+	Lighting.ClockTime = 0
+	Lighting.GeographicLatitude = 0
+	Lighting.Brightness = 2
+	Lighting.Ambient = Color3.fromRGB(30 * NIGHT_LEVEL, 33 * NIGHT_LEVEL, 42 * NIGHT_LEVEL)
+	Lighting.OutdoorAmbient = Color3.fromRGB(34 * NIGHT_LEVEL, 40 * NIGHT_LEVEL, 54 * NIGHT_LEVEL)
+	atmosphere.Density = 0.34
+	grade.Contrast, grade.Saturation, grade.TintColor = 0.06, -0.25, WHITE
+end
+
+---------------------------------------------------------------- the stage
+local STAGE = V(0, 900, 6000)
+local EYE = STAGE + V(0, 6.8, -20) -- camera for the scares, looking at +Z
+local stage = make("Folder", { Name = "MurkhideStage" }, workspace)
+local function block(props)
+	props.Anchored = true
+	props.CanCollide = false
+	props.CanQuery = false
+	props.CanTouch = false
+	return make("Part", props, stage)
+end
+block({ Size = V(600, 2, 600), Position = STAGE - V(0, 1, 0), Color = Color3.fromRGB(28, 27, 25), Material = Enum.Material.Mud })
+do -- dead trees
+	local r = Random.new(5)
+	local function branch(cf, length, width, depth)
+		block({
+			Size = V(width, length, width),
+			CFrame = cf * CFrame.new(0, length / 2, 0),
+			Color = Color3.fromRGB(26, 22, 19),
+			Material = Enum.Material.Wood,
+		})
+		if depth > 0 then
+			for _ = 1, 2 do
+				branch(cf * CFrame.new(0, length * 0.95, 0) * CFrame.Angles(r:NextNumber(-0.7, 0.7), r:NextNumber(0, 6), r:NextNumber(-0.7, 0.7)), length * r:NextNumber(0.55, 0.8), width * 0.6, depth - 1)
+			end
+		end
+	end
+	for _, at in { { -12, 15 }, { 11, 11 }, { -21, 30 }, { 20, 28 }, { 4, 36 }, { -6, 44 }, { 30, 44 }, { -34, 48 } } do
+		branch(CFrame.new(STAGE + V(at[1], -0.5, at[2])) * CFrame.Angles(r:NextNumber(-0.12, 0.12), r:NextNumber(0, 6), r:NextNumber(-0.12, 0.12)), r:NextNumber(7, 11), r:NextNumber(0.9, 1.5), 4)
+	end
+end
+-- painted sky with a blood moon
+local backdrop = block({ Name = "Backdrop", Size = V(500, 200, 1), Position = STAGE + V(0, 60, 70), Color = BLACK })
+local sky = make("SurfaceGui", { Face = Enum.NormalId.Front, LightInfluence = 0, CanvasSize = Vector2.new(2000, 800) }, backdrop)
+local skyFill = make("Frame", { Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, BackgroundColor3 = WHITE }, sky)
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Color3.fromRGB(2, 2, 5)),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(14, 16, 26)),
+	ColorSequenceKeypoint.new(0.8, Color3.fromRGB(70, 74, 90)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 74, 90)),
+}) }, skyFill)
+local function disc(size, color, transparency, z)
+	local f = make("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.6),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = color,
+		BackgroundTransparency = transparency,
+		BorderSizePixel = 0,
+		ZIndex = z,
+	}, sky)
+	make("UICorner", { CornerRadius = UDim.new(1, 0) }, f)
+	return f
+end
+for i = 1, 14 do
+	disc(186 + i * i * 1.3 + i * 5, Color3.fromRGB(200, 40, 20), 0.955, 2)
+end
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(235, 120, 70), Color3.fromRGB(110, 14, 8)) }, disc(186, WHITE, 0, 3))
+
+---------------------------------------------------------------- borrowing the monster
+-- While `show` is set, MurkhideClient's poses are replaced by ours.
+local show = nil
+local realPose = Sculptor.Pose
+function Sculptor.Pose(pieces, ground, turn, shift)
+	if not show then
+		return realPose(pieces, ground, turn, shift)
+	end
+	local t = os.clock()
+	local T = {}
+	local open, reach, thrash, yaw = show.open or 0, show.reach or 0, show.thrash or 0, show.yaw or 0
+	local b = sin(t * 1.6)
+	local shake = thrash * sin(t * 47)
+	T.Spine = V(0.015 * b, 0, 0.03 * noise(t * 0.25, 1.7))
+	T.Chest = V(0.025 * b + 0.1 * reach, yaw * 0.2 + shake * 0.3, 0)
+	T.Neck = V(0.02 * sin(t * 1.6 - 0.6), yaw * 0.3 + shake * 0.4, 0)
+	T.Head = V((show.nod or -0.1) - 0.15 * reach, yaw * 0.5 + shake, (show.tilt or 0) + 0.08 * noise(t * 0.3, 6) + shake * 0.6)
+	T.Jaw = V(0.12 + 0.02 * b - 0.74 * open + shake * 0.5, 0, 0)
+	for _, s in { { "R", 1 }, { "L", -1 } } do
+		local n, x = s[1], s[2]
+		T["Shoulder" .. n] = V(-0.03 * b + 1.7 * reach, 0, x * 0.3 * reach)
+		T["Elbow" .. n] = V(0.02 * b + 0.35 * reach, 0, 0)
+		T["Hand" .. n] = V(0.05 * noise(t * 0.5, x * 5) + 0.35 * reach, 0, 0)
+		T["Fingers" .. n] = V(-math.abs(noise(t * 0.9, x * 11)) * 0.5 + 0.35 * reach + shake, 0, 0)
+	end
+	for i = 1, 4 do
+		T["Tail" .. i] = V(0, sin(t * 0.9 - i * 0.75) * (0.05 + 0.05 * i), 0)
+	end
+	realPose(pieces, show.ground, T, {})
+end
+
+---------------------------------------------------------------- interface
+local gui = make("ScreenGui", { Name = "MurkhideHorror", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 100, ZIndexBehavior = Enum.ZIndexBehavior.Global }, playerGui)
+local GOTHIC = Enum.Font.GrenzeGotisch
+local PLAIN = Enum.Font.SpecialElite
+
+local function text(props, parent)
+	props.BackgroundTransparency = 1
+	props.TextScaled = true
+	props.TextColor3 = props.TextColor3 or BONE
+	props.Font = props.Font or PLAIN
+	props.AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0.5)
+	return make("TextLabel", props, parent)
+end
+
+-- darkened (or bloody) screen edges
+local edges = {}
+for _, e in { { 0, 0, 1, 0.3, 90 }, { 0, 0.7, 1, 0.3, -90 }, { 0, 0, 0.25, 1, 0 }, { 0.75, 0, 0.25, 1, 180 } } do
+	local f = make("Frame", { Position = UDim2.fromScale(e[1], e[2]), Size = UDim2.fromScale(e[3], e[4]), BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 2 }, gui)
+	make("UIGradient", { Rotation = e[5], Transparency = NumberSequence.new(0.1, 1) }, f)
+	table.insert(edges, f)
+end
+local function setEdges(color, strength)
+	for _, f in edges do
+		f.BackgroundColor3 = color
+		f.BackgroundTransparency = 1 - strength
+	end
+end
+
+local black = make("Frame", { Name = "Black", Size = UDim2.fromScale(1, 1), BackgroundColor3 = BLACK, BorderSizePixel = 0, ZIndex = 50 }, gui)
+local fading = nil
+local function dark(alpha, time)
+	if fading then
+		fading:Cancel()
+		fading = nil
+	end
+	if time then
+		fading = tween(black, time, { BackgroundTransparency = 1 - alpha })
+	else
+		black.BackgroundTransparency = 1 - alpha
+	end
+end
+
+-- three claw marks torn across the screen
+local function claws(hold)
+	for i = 1, 3 do
+		local width = 7 + i % 2 * 5
+		local f = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.16 + i * 0.17, -0.1),
+			Size = UDim2.new(0, width, 0, 0),
+			Rotation = 15 + i * 2,
+			BackgroundColor3 = WHITE,
+			BorderSizePixel = 0,
+			ZIndex = 20,
+		}, gui)
+		make("UICorner", { CornerRadius = UDim.new(1, 0) }, f)
+		make("UIGradient", { Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(70, 0, 0)),
+			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(215, 30, 24)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(70, 0, 0)),
+		}) }, f)
+		task.delay((i - 1) * 0.035, function()
+			tween(f, 0.12, { Size = UDim2.new(0, width, 1.2, 0) }, Enum.EasingStyle.Quart)
+			task.wait(hold)
+			tween(f, 0.5, { BackgroundTransparency = 1, Size = UDim2.new(0, 1, 1.25, 0) })
+			Debris:AddItem(f, 0.6)
+		end)
+	end
+end
+
+-- title screen
+local menu = make("Frame", { Name = "Menu", Size = UDim2.fromScale(1, 1), BackgroundTransparency = 1, ZIndex = 5 }, gui)
+local titleBox = make("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), BackgroundTransparency = 1, ZIndex = 5 }, menu)
+local ghost = text({ Text = TITLE, Font = GOTHIC, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), TextColor3 = RED, TextTransparency = 0.35, ZIndex = 5 }, titleBox)
+local title = text({ Text = TITLE, Font = GOTHIC, Size = UDim2.fromScale(1, 1), Position = UDim2.fromScale(0.5, 0.5), TextColor3 = WHITE, ZIndex = 6 }, titleBox)
+make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, BONE),
+	ColorSequenceKeypoint.new(0.45, Color3.fromRGB(215, 185, 160)),
+	ColorSequenceKeypoint.new(0.68, Color3.fromRGB(200, 24, 16)),
+	ColorSequenceKeypoint.new(1, Color3.fromRGB(90, 0, 0)),
+}) }, title)
+make("UIStroke", { Color = Color3.fromRGB(20, 0, 0), Thickness = 2, Transparency = 0.2 }, title)
+local tagline = text({ Text = "Every time the sky lights up, it is closer.", TextTransparency = 0.1, ZIndex = 6 }, menu)
+make("UIStroke", { Color = BLACK, Thickness = 1.5, Transparency = 0.3 }, tagline)
+local button = make("TextButton", {
+	Name = "PlayButton",
+	Text = "",
+	AutoButtonColor = false,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = WHITE,
+	BorderSizePixel = 0,
+	ZIndex = 6,
+}, menu)
+make("UICorner", { CornerRadius = UDim.new(0, 4) }, button)
+local fill = make("UIGradient", { Rotation = 90 }, button)
+local edge = make("UIStroke", { Color = Color3.fromRGB(255, 70, 50), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, button)
+local pulse = make("UIScale", {}, button)
+text({ Text = "PLAY", Font = GOTHIC, Size = UDim2.fromScale(0.8, 0.86), Position = UDim2.fromScale(0.5, 0.48), ZIndex = 7 }, button)
+local warning = text({ Text = "Headphones on. Loud, sudden jumpscares.", TextTransparency = 0.25, ZIndex = 6 }, menu)
+
+local portrait = true
+local function layout()
+	local size = camera.ViewportSize
+	portrait = size.X < size.Y
+	if portrait then
+		titleBox.Position, titleBox.Size = UDim2.fromScale(0.5, 0.17), UDim2.fromScale(0.94, 0.15)
+		tagline.Position, tagline.Size = UDim2.fromScale(0.5, 0.25), UDim2.new(0.84, 0, 0, 17)
+		button.Position, button.Size = UDim2.fromScale(0.5, 0.82), UDim2.new(0.66, 0, 0, 78)
+		warning.Position, warning.Size = UDim2.fromScale(0.5, 0.915), UDim2.new(0.84, 0, 0, 15)
+	else
+		titleBox.Position, titleBox.Size = UDim2.fromScale(0.28, 0.32), UDim2.fromScale(0.48, 0.34)
+		tagline.Position, tagline.Size = UDim2.fromScale(0.28, 0.5), UDim2.new(0.4, 0, 0, 20)
+		button.Position, button.Size = UDim2.fromScale(0.28, 0.69), UDim2.new(0.26, 0, 0.17, 0)
+		warning.Position, warning.Size = UDim2.fromScale(0.28, 0.86), UDim2.new(0.36, 0, 0, 16)
+	end
+end
+layout()
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+
+-- in game
+local hud = text({ Text = "", Position = UDim2.new(0.5, 0, 0, 72), Size = UDim2.new(0.5, 0, 0, 20), TextTransparency = 0.1, ZIndex = 4, Visible = false }, gui)
+make("UIStroke", { Color = BLACK, Thickness = 1.5, Transparency = 0.3 }, hud)
+local banner = text({ Name = "Banner", Text = "", Font = GOTHIC, Position = UDim2.fromScale(0.5, 0.36), Size = UDim2.fromScale(0.9, 0.16), TextColor3 = Color3.fromRGB(215, 28, 20), TextTransparency = 1, ZIndex = 60 }, gui)
+local detail = text({ Name = "Detail", Text = "", Position = UDim2.fromScale(0.5, 0.47), Size = UDim2.new(0.84, 0, 0, 20), TextTransparency = 1, ZIndex = 60 }, gui)
+local announced = 0
+local function announce(big, small, hold)
+	announced += 1
+	local mine = announced
+	banner.Text, detail.Text = big, small
+	tween(banner, 0.15, { TextTransparency = 0 })
+	tween(detail, 0.5, { TextTransparency = 0.1 })
+	task.delay(hold, function()
+		if mine == announced then
+			tween(banner, 0.6, { TextTransparency = 1 })
+			tween(detail, 0.6, { TextTransparency = 1 })
+		end
+	end)
+end
+local function clock(s)
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+
+---------------------------------------------------------------- state
+local mode = "loading" -- loading, menu, scare, game
+local busy = true -- the title, a scare or the death screen is up
+local torch = make("Part", { Name = "Torch", Size = V(0.2, 0.2, 0.2), Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, stage)
+local beam = make("SpotLight", { Range = 60, Angle = 85, Brightness = 0, Color = Color3.fromRGB(255, 240, 214), Shadows = true, Face = Enum.NormalId.Front }, torch)
+local glow = make("PointLight", { Range = 20, Brightness = 0, Color = Color3.fromRGB(190, 205, 235) }, torch)
+local startedAt, best = os.clock(), 0
+local nextAmbush = math.huge
+local kick, hurt = 0, 0 -- fov punch and damage flash, both fade out
+
+local function hideControls(hidden)
+	pcall(function()
+		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.All, not hidden)
+	end)
+	local touch = playerGui:FindFirstChild("TouchGui")
+	if touch then
+		touch.Enabled = not hidden
+	end
+end
+
+-- hand the camera and controls back to the player
+local function resume(fade)
+	show = nil
+	mode = "game"
+	kick, hurt = 0, 0
+	nightLight()
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	camera.CameraType = Enum.CameraType.Custom
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	camera.FieldOfView = 70
+	hideControls(false)
+	hud.Visible = true
+	dark(0, fade)
+	busy = false
+end
+local function newRun()
+	startedAt = os.clock()
+	nextAmbush = startedAt + rng:NextNumber(AMBUSH_FIRST[1], AMBUSH_FIRST[2])
+end
+
+---------------------------------------------------------------- jumpscare
+-- lead: seconds of dread before it comes; hold: how long it is in your face; bite: it swallows the camera
+local scareAt, scareSpec = 0, nil
+local function renderScare(t)
+	local spec = scareSpec
+	local s = t - scareAt - spec.lead
+	local d -- studs from its snout to your eyes
+	if s < 0 then
+		-- a silhouette with lit eyes, leaning in
+		local near = ramp(-spec.lead, 0, s)
+		d = 10 - 4 * near
+		show.open, show.reach, show.thrash, show.tilt = 0.05, 0, 0, 0.3 * near
+		stageLight(7.4, 1.5, 12)
+		camera.FieldOfView = 64 - 8 * near
+	else
+		local slam = 1 - (1 - clamp(s / 0.11, 0, 1)) ^ 3
+		local eat = spec.bite and ramp(spec.hold, spec.hold + 0.13, s) or 0
+		d = mix(6, 1.15, slam) - 0.4 * ramp(0.15, spec.hold, s) - 1.9 * eat
+		show.open = slam * (0.9 + 0.1 * sin(s * 19)) + 0.25 * eat
+		show.reach = slam
+		show.thrash = 0.05 * slam * (1 - eat)
+		show.tilt = 0.3 * (1 - slam) + 0.13 * sin(s * 7)
+		stageLight(mix(7.4, 10, slam), mix(1.5, 3.3, slam) + 0.4 * noise(t * 9, 3), mix(12, 42, slam)) -- steady light, never a strobe
+		camera.FieldOfView = mix(56, 86, slam) - 5 * ramp(0.15, spec.hold, s)
+	end
+	local amount = s > 0 and 0.16 * exp(-s * 1.1) + 0.04 or 0.004
+	local function j(seed)
+		return noise(t * 24, seed) * amount * 2
+	end
+	show.ground = CFrame.new(STAGE.X, STAGE.Y, EYE.Z + 5.1 + d)
+	camera.CFrame = CFrame.lookAt(EYE, EYE + V(0, -0.03, 1)) * CFrame.new(j(1), j(2), 0) * CFrame.Angles(j(3) * 0.5, j(4) * 0.5, j(5) * 0.9)
+end
+
+local function scare(spec)
+	hud.Visible = false
+	hideControls(true)
+	camera.CameraType = Enum.CameraType.Scriptable
+	wind.Volume = 0.05
+	setEdges(BLACK, 0.5)
+	show = { ground = CFrame.new(STAGE) }
+	scareSpec, scareAt = spec, os.clock()
+	mode = "scare"
+	renderScare(scareAt)
+	task.wait(spec.fromBlack and 0.25 or 0.05) -- let the stage be drawn before it is revealed
+	dark(0, spec.fromBlack and 0.35 or 0.1)
+	task.wait(spec.lead - (os.clock() - scareAt))
+	scream(spec.power)
+	task.wait(spec.hold)
+	if spec.bite then
+		play("snap.wav", 0.5, 2, { grit = 0.6 })
+		play("splat.wav", 0.6, 1.6)
+		task.wait(0.14)
+	end
+	dark(1)
+	wind.Volume = 0.35
+end
+
+---------------------------------------------------------------- title screen scene
+local steps, flash, nextFlash, creep = 0, 0, 0, 0
+local lean = Vector2.zero
+local function renderMenu(t, dt)
+	if t > nextFlash then
+		nextFlash = t + rng:NextNumber(6, 10)
+		flash = 1
+		if creep > 0 then
+			steps = math.min(steps + 1, 5) -- it moves while you are dazzled
+		end
+		creep += 1
+		task.delay(0.25, thunder)
+	end
+	flash *= exp(-dt * 3.2)
+	stageLight(8 + 2.5 * flash, 2.1 + 5 * flash, 24 + 60 * flash)
+	sky.Brightness = 1 + 1.5 * flash
+
+	local size = camera.ViewportSize
+	local m = UserInputService:GetMouseLocation()
+	local aim = Vector2.new(clamp(m.X / size.X - 0.5, -0.5, 0.5), clamp(m.Y / size.Y - 0.5, -0.5, 0.5))
+	lean = lean:Lerp(aim, 1 - exp(-dt * 2))
+	local d = 12 - steps * 1.2 -- snout to camera
+	local from = STAGE + V(-lean.X * 1.6 + 0.5 * noise(t * 0.2, 1), 3.4 - lean.Y * 0.7 + 0.15 * noise(t * 0.23, 5), -9)
+	show.ground = CFrame.new(STAGE + V(0, 0, -9 + 5.1 + d))
+	show.yaw = -(from.X - STAGE.X) / (d + 1)
+	show.nod = -0.08
+	show.open = 0.2 + 0.16 * noise(t * 0.5, 8) + 0.35 * flash
+	show.tilt = 0.14 * sin(t * 0.33)
+	show.reach, show.thrash = 0, 0
+
+	-- keep its eyes just below the title; in landscape, push it to the right half
+	local pitch = math.atan(4.3 / (d + 1.3)) - (portrait and 0.13 or 0.1)
+	camera.CFrame = CFrame.lookAt(from, from + V(portrait and 0 or 0.42, math.tan(pitch), 1))
+	camera.FieldOfView = portrait and 62 or 52
+
+	-- title jitters now and then; the button beats like a heart
+	local twitch = noise(t * 2.3, 40) > 0.28 and 1 or 0
+	ghost.Position = UDim2.new(0.5, 3 + twitch * rng:NextInteger(-9, 9), 0.5, 3 + twitch * rng:NextInteger(-4, 4))
+	title.Rotation = twitch * rng:NextNumber(-0.6, 0.6)
+	local beat = (t * 1.05) % 1
+	local thump = exp(-beat * 9) + 0.6 * exp(-math.abs(beat - 0.24) * 14)
+	pulse.Scale = 1 + 0.035 * thump
+	edge.Transparency = clamp(0.55 - 0.5 * thump, 0, 1)
+end
+
+---------------------------------------------------------------- in game
+local nextBeat, nextGrowl, lastSting = 0, 0, -100
+local function ambush()
+	busy = true
+	beam.Brightness, glow.Brightness = 0, 0
+	play("switch.wav", 0.7, 1.2) -- the torch dies first
+	dark(1)
+	scare({ lead = 0.5, hold = 0.5, power = 0.85 })
+	resume(0.35)
+end
+
+local function renderGame(t, dt)
+	local character = player.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	local head = character and character:FindFirstChild("Head")
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not root or not head or not humanoid then
+		return
+	end
+	local distance = (root.Position - monsterRoot.Position).Magnitude
+	local state = monster:GetAttribute("State")
+	local hunting = state == "Chase" or state == "Attack"
+	local fear = hunting and clamp(1 - (distance - 8) / 60, 0, 1) or 0
+	local alive = humanoid.Health > 0
+
+	torch.CFrame = CFrame.new(head.Position + V(0, 0.8, 0) + camera.CFrame.LookVector * 1.6) * camera.CFrame.Rotation
+	local stutter = fear > 0.55 and noise(t * 2.5, 12) > 0.3 and 0.4 or 1
+	beam.Brightness = alive and 6 * stutter or 0
+	glow.Brightness = alive and 0.9 or 0
+
+	kick *= exp(-dt * 4)
+	hurt *= exp(-dt * 2.5)
+	camera.FieldOfView = 70 + 14 * kick + 5 * fear
+	humanoid.CameraOffset = V(noise(t * 20, 1), noise(t * 20, 2), 0) * (hurt * 0.9 + kick * 0.3)
+	setEdges(BLACK:Lerp(RED, clamp(hurt + fear * 0.3, 0, 1)), clamp(0.4 + 0.25 * fear + 0.4 * hurt, 0, 1))
+	grade.TintColor = WHITE:Lerp(Color3.fromRGB(255, 120, 110), clamp(hurt, 0, 1) * 0.7)
+
+	if alive then
+		hud.Text = "SURVIVED " .. clock(t - startedAt)
+		if fear > 0 and t > nextBeat then
+			nextBeat = t + 1.15 - 0.72 * fear
+			heart.Volume = 0.3 + 1.3 * fear
+			heart:Play()
+		end
+		if hunting and t > nextGrowl then
+			nextGrowl = t + rng:NextNumber(3.5, 7)
+			play("uuhhh.mp3", rng:NextNumber(0.2, 0.28), 1.6, { grit = 0.8, echo = 2 }, monsterRoot)
+		end
+		if t > nextAmbush and not busy and state ~= "Attack" and distance > AMBUSH_MIN_DISTANCE then
+			nextAmbush = t + rng:NextNumber(AMBUSH_EVERY[1], AMBUSH_EVERY[2])
+			task.spawn(ambush)
+		end
+	end
+end
+
+-- it has seen you
+monster:GetAttributeChangedSignal("State"):Connect(function()
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	local t = os.clock()
+	if mode == "game" and not busy and root and monster:GetAttribute("State") == "Chase" and t - lastSting > 25 and (root.Position - monsterRoot.Position).Magnitude < 80 then
+		lastSting = t
+		kick = 1
+		play("swordlunge.wav", 0.28, 1.6, { grit = 0.75, echo = 3 })
+		play("impact_explosion_03.mp3", 0.6, 0.6, { echo = 3 })
+		announce("RUN", "", 0.9)
+	end
+end)
+
+RunService:BindToRenderStep("MurkhideHorror", Enum.RenderPriority.Camera.Value + 1, function(dt)
+	local t = os.clock()
+	if mode == "menu" then
+		renderMenu(t, dt)
+	elseif mode == "scare" then
+		renderScare(t)
+	elseif mode == "game" then
+		renderGame(t, dt)
+	end
+end)
+
+---------------------------------------------------------------- characters
+local function onCharacter(character)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not humanoid then
+		return
+	end
+	startedAt = os.clock()
+	local last = humanoid.Health
+	humanoid.HealthChanged:Connect(function(h)
+		if h < last - 1 and mode == "game" then
+			hurt = 1
+			claws(0.25)
+			play("splat.wav", 0.75, 1)
+		end
+		last = h
+	end)
+end
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then
+	task.spawn(onCharacter, player.Character)
+end
+
+local function respawned()
+	local c = player.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	return h and h.Health > 0 and c:FindFirstChild("HumanoidRootPart")
+end
+scareEvent.OnClientEvent:Connect(function()
+	local lasted = os.clock() - startedAt
+	best = math.max(best, lasted)
+	while busy do -- let a random scare finish first
+		task.wait()
+	end
+	busy = true
+	dark(1)
+	scare({ lead = 0.35, hold = 1.25, bite = true, power = 1 })
+	announce("IT FED", "You lasted " .. clock(lasted) .. ".  Best " .. clock(best) .. ".", 1.9)
+	local shown = os.clock()
+	repeat
+		task.wait(0.1)
+	until os.clock() - shown > 2.1 and (respawned() or os.clock() - shown > 10)
+	resume(0.8)
+	newRun()
+end)
+
+---------------------------------------------------------------- start
+hideControls(true)
+camera.CameraType = Enum.CameraType.Scriptable
+menu.Visible = false
+setEdges(BLACK, 0.5)
+local waking = text({ Text = "Something is waking up...", Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(0.8, 0, 0, 20), TextTransparency = 0.3, ZIndex = 61 }, gui)
+while not monster:GetAttribute("Ready") do
+	task.wait(0.1)
+end
+waking:Destroy()
+
+-- eyes that catch the light in the dark
+local eyes = monster:WaitForChild("Visual"):WaitForChild("Eyes")
+for x = -1, 1, 2 do
+	local a = make("Attachment", { Position = V(0.72 * x, 0.05, -0.55) }, eyes)
+	make("PointLight", { Range = 2.6, Brightness = 2.2, Color = Color3.fromRGB(255, 120, 30) }, a)
+end
+
+local function hover(on)
+	tween(edge, 0.15, { Thickness = on and 4 or 2 })
+	fill.Color = on and ColorSequence.new(Color3.fromRGB(215, 30, 20), Color3.fromRGB(90, 4, 4)) or ColorSequence.new(Color3.fromRGB(150, 14, 10), Color3.fromRGB(48, 2, 2))
+end
+hover(false)
+button.MouseEnter:Connect(function()
+	hover(true)
+	play("switch.wav", 0.5, 0.5)
+end)
+button.MouseLeave:Connect(function()
+	hover(false)
+end)
+
+show = { ground = CFrame.new(STAGE) }
+nextFlash = os.clock() + 1.5
+mode = "menu"
+hideControls(true)
+menu.Visible = true
+dark(0, 1.6)
+
+local pressed = false
+local function begin()
+	if pressed or mode ~= "menu" then
+		return
+	end
+	pressed = true
+	play("swordslash.wav", 0.6, 1.2, { grit = 0.5 })
+	claws(0.3)
+	task.wait(0.4)
+	dark(1)
+	menu.Visible = false
+	wind.Volume = 0
+	task.wait(0.7) -- long enough to think nothing is coming
+	scare({ lead = 1.3, hold = 0.95, bite = true, power = 1, fromBlack = true })
+	playEvent:FireServer()
+	task.wait(0.9)
+	resume(1.2)
+	newRun()
+	announce("SURVIVE", "It is a little slower than you. Keep moving.", 2.4)
+end
+button.Activated:Connect(begin)
+UserInputService.InputBegan:Connect(function(input)
+	if input.KeyCode == Enum.KeyCode.Return or input.KeyCode == Enum.KeyCode.ButtonA then
+		begin()
+	end
+end)
+-- lets another script start the game without a click
+player:GetAttributeChangedSignal("StartMurkhide"):Connect(begin)
+]]></ProtectedString></Properties></Item>
+<Item class="LocalScript" referent="RBX25"><Properties><string name="Name">MurkhideShopGui</string><ProtectedString name="Source"><![CDATA[-- The shop screen and the item hotbar. Press B or tap SHOP; press 1-6 or tap a slot to use an item.
+-- Prices and items come from ReplicatedStorage.MurkhideItems; the server decides every purchase.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+local StarterGui = game:GetService("StarterGui")
+local Debris = game:GetService("Debris")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local Items = require(ReplicatedStorage:WaitForChild("MurkhideItems"))
+local buy = ReplicatedStorage:WaitForChild("MurkhideBuy")
+
+local GOTHIC, PLAIN = Enum.Font.GrenzeGotisch, Enum.Font.SpecialElite
+local BONE, DIM = Color3.fromRGB(232, 222, 200), Color3.fromRGB(176, 163, 146)
+local GOLD = Color3.fromRGB(240, 200, 120)
+local RED, DEEP, INK = Color3.fromRGB(165, 20, 14), Color3.fromRGB(64, 12, 10), Color3.fromRGB(18, 12, 12)
+local CARD, PLATE = Color3.fromRGB(40, 28, 26), Color3.fromRGB(112, 80, 72)
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in props do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+local function text(props, parent)
+	props.BackgroundTransparency = 1
+	props.Font = props.Font or PLAIN
+	props.TextColor3 = props.TextColor3 or BONE
+	return make("TextLabel", props, parent)
+end
+local function round(o, r)
+	make("UICorner", { CornerRadius = UDim.new(0, r) }, o)
+end
+local function outline(o, color, thickness)
+	return make("UIStroke", { Color = color, Thickness = thickness, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, o)
+end
+local function tween(o, time, goal, style)
+	TweenService:Create(o, TweenInfo.new(time, style or Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+local function play(file, speed, volume)
+	local s = make("Sound", { SoundId = "rbxasset://sounds/" .. file, PlaybackSpeed = speed, Volume = volume }, SoundService)
+	s:Play()
+	Debris:AddItem(s, 4)
+end
+
+local gui = make("ScreenGui", {
+	Name = "MurkhideShop",
+	ResetOnSpawn = false,
+	IgnoreGuiInset = true,
+	DisplayOrder = 50,
+	ZIndexBehavior = Enum.ZIndexBehavior.Sibling, -- children always draw over their parent
+	Enabled = false,
+}, player:WaitForChild("PlayerGui"))
+
+---------------------------------------------------------------- icons: the item's model, drawn flat
+local X, Y, Z = Vector3.xAxis, Vector3.yAxis, Vector3.zAxis
+local SIDE, FRONT, TOP = { -Z, Y }, { X, Y }, { X, -Z } -- which way is right, which way is up
+local VIEW = { Rifle = SIDE, Floodlight = SIDE, Boots = SIDE, Trap = TOP, Machete = SIDE }
+local LEAN = { Machete = 40, Adrenaline = 28, Rifle = -18, Floodlight = -20 } -- degrees
+
+local function icon(id, parent, pixels)
+	local right, up = table.unpack(VIEW[id] or FRONT)
+	local toward = right:Cross(up)
+	local lean = LEAN[id] or 0
+	local model = Instance.new("Model")
+	Items.Build(id, model)
+	local flat = {}
+	local lo, hi = Vector2.new(1e9, 1e9), Vector2.new(-1e9, -1e9)
+	for _, p in model:GetChildren() do
+		if p.Name == "Detail" then
+			-- drop the axis that points at the viewer; the other two are the width and height
+			local axes = { { p.CFrame.RightVector, p.Size.X }, { p.CFrame.UpVector, p.Size.Y }, { p.CFrame.LookVector, p.Size.Z } }
+			table.sort(axes, function(a, b)
+				return math.abs(a[1]:Dot(toward)) < math.abs(b[1]:Dot(toward))
+			end)
+			local w, h = axes[1], axes[2]
+			local at = Vector2.new(p.Position:Dot(right), -p.Position:Dot(up))
+			local along = Vector2.new(w[1]:Dot(right), -w[1]:Dot(up))
+			local reach = Vector2.new(math.abs(along.X) * w[2] + math.abs(along.Y) * h[2], math.abs(along.Y) * w[2] + math.abs(along.X) * h[2]) / 2
+			lo = Vector2.new(math.min(lo.X, at.X - reach.X), math.min(lo.Y, at.Y - reach.Y))
+			hi = Vector2.new(math.max(hi.X, at.X + reach.X), math.max(hi.Y, at.Y + reach.Y))
+			local endOn = p.Shape == Enum.PartType.Cylinder and math.abs(p.CFrame.RightVector:Dot(toward)) > 0.7
+			table.insert(flat, {
+				part = p, at = at, w = w[2], h = h[2], turn = math.deg(math.atan2(along.Y, along.X)),
+				depth = p.Position:Dot(toward) + axes[3][2] / 2,
+				circle = p.Shape == Enum.PartType.Ball or endOn,
+			})
+		end
+	end
+	table.sort(flat, function(a, b)
+		return a.depth < b.depth
+	end)
+	local span = hi - lo
+	local scale = pixels / math.max(span.X, span.Y, 1.2)
+	local middle = (lo + hi) / 2
+	local holder = make("Frame", { Name = "Icon", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(pixels, pixels) }, parent)
+	local cs, sn = math.cos(math.rad(lean)), math.sin(math.rad(lean))
+	for i, f in flat do
+		local o = (f.at - middle) * scale
+		local piece = make("Frame", {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, o.X * cs - o.Y * sn, 0.5, o.X * sn + o.Y * cs),
+			Size = UDim2.fromOffset(math.max(2, f.w * scale), math.max(2, f.h * scale)),
+			Rotation = f.turn + lean,
+			BackgroundColor3 = f.part.Color,
+			BackgroundTransparency = f.part.Transparency,
+			BorderSizePixel = 0,
+			ZIndex = i,
+		}, holder)
+		make("UICorner", { CornerRadius = f.circle and UDim.new(1, 0) or UDim.new(0, 2) }, piece)
+	end
+	model:Destroy()
+end
+
+---------------------------------------------------------------- the button
+local opener = make("TextButton", {
+	Name = "Open",
+	Text = "",
+	AutoButtonColor = false,
+	AnchorPoint = Vector2.new(0, 0.5),
+	Position = UDim2.new(0, 12, 0.4, 0),
+	Size = UDim2.fromOffset(92, 70),
+	BackgroundColor3 = INK,
+	BackgroundTransparency = 0.15,
+}, gui)
+round(opener, 6)
+outline(opener, RED, 2)
+text({ Text = "SHOP", Font = GOTHIC, TextSize = 30, Size = UDim2.new(1, 0, 0, 38), Position = UDim2.fromOffset(0, 3) }, opener)
+local purse = text({ Text = "", TextSize = 15, TextColor3 = GOLD, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 41) }, opener)
+
+---------------------------------------------------------------- the panel
+local shade = make("TextButton", { Name = "Shade", Text = "", AutoButtonColor = false, Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.45, Visible = false, ZIndex = 5 }, gui)
+local panel = make("TextButton", { -- a button, so taps on it don't fall through and close the shop
+	Name = "Panel",
+	Text = "",
+	AutoButtonColor = false,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = INK,
+	Visible = false,
+	ZIndex = 6,
+}, gui)
+round(panel, 10)
+outline(panel, RED, 2)
+local grow = make("UIScale", {}, panel)
+text({ Text = "Shop", Font = GOTHIC, TextSize = 46, TextXAlignment = Enum.TextXAlignment.Left, Position = UDim2.fromOffset(18, 8), Size = UDim2.new(0.5, 0, 0, 48) }, panel)
+local money = text({ Text = "", TextSize = 19, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -66, 0, 20), Size = UDim2.new(0.45, 0, 0, 26) }, panel)
+local close = make("TextButton", { Name = "Close", Text = "X", Font = PLAIN, TextSize = 22, TextColor3 = BONE, BackgroundColor3 = DEEP, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -10, 0, 10), Size = UDim2.fromOffset(44, 44) }, panel)
+round(close, 6)
+local HINT = "Survive to earn bones. It doesn't stop hunting while you shop."
+local note = text({ Text = HINT, TextSize = 14, TextColor3 = DIM, TextWrapped = true, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6), Size = UDim2.new(1, -28, 0, 36) }, panel)
+local list = make("ScrollingFrame", {
+	Name = "List",
+	Position = UDim2.fromOffset(12, 64),
+	Size = UDim2.new(1, -24, 1, -110),
+	BackgroundTransparency = 1,
+	BorderSizePixel = 0,
+	ScrollBarThickness = 5,
+	ScrollBarImageColor3 = RED,
+	ScrollingDirection = Enum.ScrollingDirection.Y,
+	CanvasSize = UDim2.new(),
+}, panel)
+make("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingTop = UDim.new(0, 2), PaddingRight = UDim.new(0, 10) }, list)
+local grid = make("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder }, list)
+
+---------------------------------------------------------------- cards
+local cards = {}
+local function purchase(item)
+	local card = cards[item.id]
+	if card.waiting then
+		return
+	end
+	card.waiting = true
+	local reached, ok, message = pcall(buy.InvokeServer, buy, item.id)
+	card.waiting = false
+	if not reached then
+		ok, message = false, "The shop didn't answer. Try again."
+	end
+	note.Text = ok and "Bought: " .. item.name .. "." or message
+	note.TextColor3 = ok and Color3.fromRGB(150, 220, 130) or Color3.fromRGB(255, 120, 100)
+	if ok then
+		play("unsheath.wav", 1.1, 0.7)
+		card.frame.BackgroundColor3 = Color3.fromRGB(130, 50, 30)
+		tween(card.frame, 0.5, { BackgroundColor3 = CARD })
+	else
+		play("switch.wav", 0.6, 0.8)
+	end
+end
+
+for order, item in Items.List do
+	local frame = make("Frame", { Name = item.id, LayoutOrder = order, BackgroundColor3 = CARD }, list)
+	round(frame, 6)
+	local plate = make("Frame", { BackgroundColor3 = PLATE, Position = UDim2.fromOffset(8, 8), Size = UDim2.new(1, -16, 0, 80) }, frame)
+	round(plate, 5)
+	make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(175, 165, 165)) }, plate)
+	icon(item.id, plate, 62)
+	text({ Text = item.name, Font = GOTHIC, TextSize = 24, Position = UDim2.fromOffset(6, 90), Size = UDim2.new(1, -12, 0, 26) }, frame)
+	text({ Text = item.text, TextSize = 14, TextColor3 = DIM, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Position = UDim2.fromOffset(8, 117), Size = UDim2.new(1, -16, 0, 34) }, frame)
+	local owned = text({ Text = "", TextSize = 16, TextColor3 = GOLD, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 12), Size = UDim2.fromOffset(50, 18), ZIndex = 2 }, frame)
+	local button = make("TextButton", { Name = "Buy", Font = PLAIN, TextSize = 17, TextColor3 = BONE, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.new(1, -16, 0, 44) }, frame)
+	round(button, 5)
+	cards[item.id] = { frame = frame, button = button, owned = owned, item = item, waiting = false }
+	button.Activated:Connect(function()
+		purchase(item)
+	end)
+end
+
+---------------------------------------------------------------- hotbar (replaces Roblox's own)
+local bar = make("Frame", { Name = "Hotbar", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(330, 50), BackgroundTransparency = 1 }, gui)
+make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, bar)
+local slots = {}
+local function toolFor(id)
+	for _, place in { player.Character, player:FindFirstChildOfClass("Backpack") } do
+		for _, t in place:GetChildren() do
+			if t:IsA("Tool") and t:GetAttribute("Item") == id then
+				return t
+			end
+		end
+	end
+	return nil
+end
+local using = false
+local function press(item)
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local tool = toolFor(item.id)
+	if using or not tool or not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	if item.kind == "tool" then -- weapons: take out or put away; tap the screen to attack
+		if tool.Parent == character then
+			humanoid:UnequipTools()
+		else
+			humanoid:EquipTool(tool)
+		end
+		return
+	end
+	-- consumables are used at once, then your weapon comes back
+	using = true
+	local held = character:FindFirstChildOfClass("Tool")
+	humanoid:EquipTool(tool)
+	task.wait(0.2)
+	if tool.Parent == character then
+		tool:Activate()
+	end
+	task.wait(0.35)
+	if humanoid.Health > 0 and player.Character == character then
+		humanoid:UnequipTools()
+		if held and held ~= tool and held.Parent then
+			humanoid:EquipTool(held)
+		end
+	end
+	using = false
+end
+for order, item in Items.List do
+	if item.kind ~= "perk" then
+		local slot = make("TextButton", { Name = item.id, LayoutOrder = order, Text = "", Size = UDim2.fromOffset(50, 50), BackgroundColor3 = PLATE, BackgroundTransparency = 0.15, Visible = false }, bar)
+		round(slot, 6)
+		local stroke = outline(slot, DEEP, 2)
+		icon(item.id, slot, 36)
+		local count = text({ Text = "", TextSize = 14, TextXAlignment = Enum.TextXAlignment.Right, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -4, 1, -2), Size = UDim2.fromOffset(40, 15), ZIndex = 2 }, slot)
+		make("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1.5 }, count)
+		table.insert(slots, { item = item, frame = slot, stroke = stroke, count = count })
+		slot.Activated:Connect(function()
+			press(item)
+		end)
+	end
+end
+
+local function refresh()
+	local bones = player:GetAttribute("Bones") or 0
+	purse.Text = bones .. " bones"
+	money.Text = bones .. " bones"
+	for id, card in cards do
+		local count = player:GetAttribute("Has_" .. id) or 0
+		local done = card.item.kind ~= "use" and count > 0
+		local afford = bones >= card.item.price
+		card.owned.Text = card.item.kind == "use" and count > 0 and "x" .. count or ""
+		card.button.Text = done and "OWNED" or card.item.price .. " bones"
+		card.button.BackgroundColor3 = done and Color3.fromRGB(44, 52, 36) or afford and RED or DEEP
+		card.button.TextColor3 = (done or not afford) and DIM or BONE
+	end
+	for _, s in slots do
+		local count = player:GetAttribute("Has_" .. s.item.id) or 0
+		s.frame.Visible = count > 0
+		s.count.Text = count > 1 and "x" .. count or ""
+	end
+end
+player.AttributeChanged:Connect(refresh)
+refresh()
+
+local function layout()
+	local size = camera.ViewportSize
+	local portrait = size.X < size.Y
+	local width = math.min(size.X * 0.94, portrait and 520 or 860)
+	local height = math.min(size.Y * (portrait and 0.76 or 0.9), 640)
+	panel.Position = UDim2.fromScale(0.5, portrait and 0.5 or 0.52)
+	panel.Size = UDim2.fromOffset(width, height)
+	local columns = portrait and 2 or 4
+	local cell = math.floor((width - 24 - 12 - 8 * (columns - 1)) / columns)
+	grid.CellSize = UDim2.fromOffset(cell, 210)
+	list.CanvasSize = UDim2.fromOffset(0, math.ceil(#Items.List / columns) * 218 + 4)
+end
+layout()
+camera:GetPropertyChangedSignal("ViewportSize"):Connect(layout)
+
+---------------------------------------------------------------- open and close
+local open = false
+local function setOpen(on)
+	if on == open then
+		return
+	end
+	open = on
+	shade.Visible, panel.Visible, opener.Visible, bar.Visible = on, on, not on, not on
+	if on then
+		note.Text, note.TextColor3 = HINT, DIM
+		grow.Scale = 0.85
+		tween(grow, 0.18, { Scale = 1 }, Enum.EasingStyle.Back)
+		play("button.wav", 0.7, 0.7)
+	end
+end
+opener.Activated:Connect(function()
+	setOpen(true)
+end)
+close.Activated:Connect(function()
+	setOpen(false)
+end)
+shade.Activated:Connect(function()
+	setOpen(false)
+end)
+local NUMBERS = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five, Enum.KeyCode.Six }
+UserInputService.InputBegan:Connect(function(input, used)
+	if used or not gui.Enabled then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.B then
+		setOpen(not open)
+		return
+	end
+	local n = table.find(NUMBERS, input.KeyCode)
+	if n and not open then
+		for _, s in slots do -- count only the slots you can see
+			if s.frame.Visible then
+				n -= 1
+				if n == 0 then
+					press(s.item)
+					break
+				end
+			end
+		end
+	end
+end)
+
+-- being hit throws you out of the shop
+local function onCharacter(character)
+	using = false
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if humanoid then
+		local last = humanoid.Health
+		humanoid.HealthChanged:Connect(function(h)
+			if h < last - 1 then
+				setOpen(false)
+			end
+			last = h
+		end)
+	end
+end
+player.CharacterAdded:Connect(onCharacter)
+if player.Character then
+	task.spawn(onCharacter, player.Character)
+end
+
+---------------------------------------------------------------- floodlight: a second, wider beam that follows the torch
+local torch = workspace:WaitForChild("MurkhideStage"):WaitForChild("Torch")
+local beam = torch:WaitForChild("SpotLight")
+local flood = make("SpotLight", { Name = "Flood", Range = 60, Angle = 140, Brightness = 0, Color = Color3.fromRGB(255, 246, 228), Shadows = false, Face = Enum.NormalId.Front }, torch)
+
+RunService.RenderStepped:Connect(function()
+	-- hidden on the title screen and during jumpscares, when the camera is scripted
+	local playing = player:GetAttribute("Playing") == true and camera.CameraType ~= Enum.CameraType.Scriptable
+	if gui.Enabled ~= playing then
+		gui.Enabled = playing
+		if playing then
+			pcall(function()
+				StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Backpack, false)
+			end)
+		else
+			setOpen(false)
+		end
+	end
+	flood.Brightness = (player:GetAttribute("Has_Floodlight") or 0) > 0 and beam.Brightness * 1.2 or 0
+	local character = player.Character
+	local held = character and character:FindFirstChildOfClass("Tool")
+	local id = held and held:GetAttribute("Item")
+	for _, s in slots do
+		s.stroke.Color = s.item.id == id and GOLD or DEEP
+	end
+end)
+]]></ProtectedString></Properties></Item>
+</Item>
+</Item>
+</roblox>
