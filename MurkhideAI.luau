@@ -1,6 +1,8 @@
 -- Murkhide's brain: hunts the nearest player, swipes, bites and lunges. The server decides every hit;
 -- clients only animate from the attributes set here (see MurkhideClient).
+-- During a monster round (see MurkhideVersus) a player steers it instead, through the same moves.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local PathfindingService = game:GetService("PathfindingService")
 
@@ -15,6 +17,10 @@ local WALK_SPEED = 7
 local TURN_SPEED = 3.4 -- radians a second
 local SPAWN_GRACE = 5 -- seconds a fresh character is ignored
 local STOP_DISTANCE = 6
+-- while a player is the monster
+local PILOT_SPEED = 18
+local PILOT_TURN = 6
+local PILOT_LUNGE_COOLDOWN = 5
 
 -- hit: seconds from the start until damage lands; total: until it can move again
 local ATTACKS = {
@@ -87,6 +93,23 @@ local function solid(from, dir)
 		left = left.Unit * (left.Magnitude - used)
 	end
 	return nil
+end
+
+---------------------------------------------------------------- the player steering it
+local pilot = nil
+local wish, wishAt = Vector3.zero, 0 -- where they want to go, and when they last said so
+
+-- a direction from a client: never trust its length, its height or that it is a direction at all
+local function direction(v)
+	if typeof(v) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local f = flat(v)
+	local m = f.Magnitude
+	if not (m >= 0.05 and m <= 1000) then -- written so that NaN fails too
+		return Vector3.zero
+	end
+	return m > 1 and f.Unit or f
 end
 
 ---------------------------------------------------------------- targets
@@ -275,7 +298,9 @@ local function runAttack(dt)
 	if target then
 		_, r = prey(target)
 	end
-	if a.t < spec.hit * 0.75 and r then
+	if a.t < spec.hit * 0.75 and a.aim then
+		turnTo(a.aim, dt, PILOT_TURN)
+	elseif a.t < spec.hit * 0.75 and r then
 		turnTo(flat(r.Position - position), dt, TURN_SPEED * 0.8) -- then it commits, so you can sidestep
 	end
 	if a.kind == "Lunge" then
@@ -320,6 +345,64 @@ humanoid.HealthChanged:Connect(function(h)
 	dead = false
 end)
 
+---------------------------------------------------------------- handing over to a player and back
+model:GetAttributeChangedSignal("Controller"):Connect(function()
+	local id = model:GetAttribute("Controller")
+	pilot = nil
+	for _, p in Players:GetPlayers() do
+		if p.UserId == id then
+			pilot = p
+		end
+	end
+	attack, target, waypoints = nil, nil, nil
+	wish = Vector3.zero
+	nextAttack, nextLunge = 0, 0
+	model:SetAttribute("LungeReady", nil)
+	if pilot then
+		position = home.Position
+		yaw = math.atan2(-look.X, -look.Z)
+	end
+end)
+
+local function awake()
+	return workspace:GetServerTimeNow() >= (model:GetAttribute("HideUntil") or 0)
+end
+
+ReplicatedStorage:WaitForChild("MurkhideControl").OnServerEvent:Connect(function(player, what, v)
+	if player ~= pilot or dead then
+		return
+	end
+	if what == "Move" then
+		wish, wishAt = direction(v), os.clock()
+		return
+	end
+	local now = os.clock()
+	if attack or not awake() or now < nextAttack or (what ~= "Swipe" and what ~= "Bite" and what ~= "Lunge") then
+		return
+	end
+	if what == "Lunge" then
+		if now < nextLunge then
+			return
+		end
+		nextLunge = now + PILOT_LUNGE_COOLDOWN
+		model:SetAttribute("LungeReady", workspace:GetServerTimeNow() + PILOT_LUNGE_COOLDOWN)
+	end
+	startAttack(what)
+	local aim = direction(v)
+	attack.aim = aim.Magnitude > 0 and aim or facingVector()
+end)
+
+local function steer(dt)
+	local go = awake() and os.clock() - wishAt < 0.5 and wish or Vector3.zero -- stop if they go quiet
+	if go.Magnitude < 0.05 then
+		setState("Idle")
+		return
+	end
+	setState("Chase")
+	local off = turnTo(go, dt, PILOT_TURN)
+	step(facingVector() * PILOT_SPEED * go.Magnitude * math.clamp(1.25 - off * 0.6, 0.15, 1) * dt)
+end
+
 ---------------------------------------------------------------- think
 setState("Idle")
 local sinceLook = 0
@@ -332,11 +415,15 @@ RunService.Heartbeat:Connect(function(dt)
 	if sinceLook > 0.25 then
 		sinceLook = 0
 		refreshFilter()
-		chooseTarget()
+		if not pilot then
+			chooseTarget()
+		end
 	end
 
 	if attack then
 		runAttack(dt)
+	elseif pilot then
+		steer(dt)
 	else
 		local _, r = nil, nil
 		if target then

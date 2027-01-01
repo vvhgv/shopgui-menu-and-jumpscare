@@ -526,7 +526,48 @@ local function ambush()
 	resume(0.35)
 end
 
+-- monster rounds: the camera follows Murkhide while you are it, or after it has caught you
+local watching = false
+local normalMin, normalMax = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+local function renderWatch(view)
+	if not watching then
+		watching = true
+		player.CameraMaxZoomDistance = 24
+		player.CameraMinZoomDistance = 15
+	end
+	if camera.CameraSubject ~= monsterRoot then
+		camera.CameraSubject = monsterRoot
+	end
+	hud.Visible = false
+	beam.Brightness, glow.Brightness = 0, 0
+	camera.FieldOfView = 75
+	local m = view == "Monster" -- it sees in the dark
+	Lighting.Ambient = m and Color3.fromRGB(150, 105, 100) or Color3.fromRGB(100, 105, 120)
+	Lighting.OutdoorAmbient = Lighting.Ambient
+	grade.TintColor = m and Color3.fromRGB(255, 170, 155) or WHITE
+	setEdges(m and RED or BLACK, 0.4)
+end
+local function stopWatching()
+	watching = false
+	player.CameraMinZoomDistance = normalMin
+	player.CameraMaxZoomDistance = normalMax
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	hud.Visible = true
+	nightLight()
+	newRun()
+end
+
 local function renderGame(t, dt)
+	local view = player:GetAttribute("View")
+	if view then
+		renderWatch(view)
+		return
+	elseif watching then
+		stopWatching()
+	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local head = character and character:FindFirstChild("Head")

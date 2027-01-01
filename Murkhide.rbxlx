@@ -11,7 +11,7 @@
 <Item class="Atmosphere" referent="RBX10"><Properties><string name="Name">Atmosphere</string></Properties></Item>
 <Item class="Sky" referent="RBX11"><Properties><string name="Name">Sky</string></Properties></Item>
 </Item>
-<Item class="ReplicatedStorage" referent="RBX18"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">MurkhideSculptor</string><ProtectedString name="Source"><![CDATA[--!native
+<Item class="ReplicatedStorage" referent="RBX19"><Properties><string name="Name">ReplicatedStorage</string></Properties><Item class="ModuleScript" referent="RBX13"><Properties><string name="Name">MurkhideSculptor</string><ProtectedString name="Source"><![CDATA[--!native
 --!optimize 2
 -- Murkhide: an original creature, sculpted in code.
 -- The body is one signed distance field (blended muscles, bones and carved sockets) turned into
@@ -1037,10 +1037,13 @@ return Items
 <Item class="RemoteEvent" referent="RBX15"><Properties><string name="Name">MurkhidePlay</string></Properties></Item>
 <Item class="RemoteEvent" referent="RBX16"><Properties><string name="Name">MurkhideScare</string></Properties></Item>
 <Item class="RemoteFunction" referent="RBX17"><Properties><string name="Name">MurkhideBuy</string></Properties></Item>
+<Item class="RemoteEvent" referent="RBX18"><Properties><string name="Name">MurkhideControl</string></Properties></Item>
 </Item>
-<Item class="ServerScriptService" referent="RBX22"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX19"><Properties><string name="Name">MurkhideAI</string><ProtectedString name="Source"><![CDATA[-- Murkhide's brain: hunts the nearest player, swipes, bites and lunges. The server decides every hit;
+<Item class="ServerScriptService" referent="RBX24"><Properties><string name="Name">ServerScriptService</string></Properties><Item class="Script" referent="RBX20"><Properties><string name="Name">MurkhideAI</string><ProtectedString name="Source"><![CDATA[-- Murkhide's brain: hunts the nearest player, swipes, bites and lunges. The server decides every hit;
 -- clients only animate from the attributes set here (see MurkhideClient).
+-- During a monster round (see MurkhideVersus) a player steers it instead, through the same moves.
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local PathfindingService = game:GetService("PathfindingService")
 
@@ -1055,6 +1058,10 @@ local WALK_SPEED = 7
 local TURN_SPEED = 3.4 -- radians a second
 local SPAWN_GRACE = 5 -- seconds a fresh character is ignored
 local STOP_DISTANCE = 6
+-- while a player is the monster
+local PILOT_SPEED = 18
+local PILOT_TURN = 6
+local PILOT_LUNGE_COOLDOWN = 5
 
 -- hit: seconds from the start until damage lands; total: until it can move again
 local ATTACKS = {
@@ -1127,6 +1134,23 @@ local function solid(from, dir)
 		left = left.Unit * (left.Magnitude - used)
 	end
 	return nil
+end
+
+---------------------------------------------------------------- the player steering it
+local pilot = nil
+local wish, wishAt = Vector3.zero, 0 -- where they want to go, and when they last said so
+
+-- a direction from a client: never trust its length, its height or that it is a direction at all
+local function direction(v)
+	if typeof(v) ~= "Vector3" then
+		return Vector3.zero
+	end
+	local f = flat(v)
+	local m = f.Magnitude
+	if not (m >= 0.05 and m <= 1000) then -- written so that NaN fails too
+		return Vector3.zero
+	end
+	return m > 1 and f.Unit or f
 end
 
 ---------------------------------------------------------------- targets
@@ -1315,7 +1339,9 @@ local function runAttack(dt)
 	if target then
 		_, r = prey(target)
 	end
-	if a.t < spec.hit * 0.75 and r then
+	if a.t < spec.hit * 0.75 and a.aim then
+		turnTo(a.aim, dt, PILOT_TURN)
+	elseif a.t < spec.hit * 0.75 and r then
 		turnTo(flat(r.Position - position), dt, TURN_SPEED * 0.8) -- then it commits, so you can sidestep
 	end
 	if a.kind == "Lunge" then
@@ -1360,6 +1386,64 @@ humanoid.HealthChanged:Connect(function(h)
 	dead = false
 end)
 
+---------------------------------------------------------------- handing over to a player and back
+model:GetAttributeChangedSignal("Controller"):Connect(function()
+	local id = model:GetAttribute("Controller")
+	pilot = nil
+	for _, p in Players:GetPlayers() do
+		if p.UserId == id then
+			pilot = p
+		end
+	end
+	attack, target, waypoints = nil, nil, nil
+	wish = Vector3.zero
+	nextAttack, nextLunge = 0, 0
+	model:SetAttribute("LungeReady", nil)
+	if pilot then
+		position = home.Position
+		yaw = math.atan2(-look.X, -look.Z)
+	end
+end)
+
+local function awake()
+	return workspace:GetServerTimeNow() >= (model:GetAttribute("HideUntil") or 0)
+end
+
+ReplicatedStorage:WaitForChild("MurkhideControl").OnServerEvent:Connect(function(player, what, v)
+	if player ~= pilot or dead then
+		return
+	end
+	if what == "Move" then
+		wish, wishAt = direction(v), os.clock()
+		return
+	end
+	local now = os.clock()
+	if attack or not awake() or now < nextAttack or (what ~= "Swipe" and what ~= "Bite" and what ~= "Lunge") then
+		return
+	end
+	if what == "Lunge" then
+		if now < nextLunge then
+			return
+		end
+		nextLunge = now + PILOT_LUNGE_COOLDOWN
+		model:SetAttribute("LungeReady", workspace:GetServerTimeNow() + PILOT_LUNGE_COOLDOWN)
+	end
+	startAttack(what)
+	local aim = direction(v)
+	attack.aim = aim.Magnitude > 0 and aim or facingVector()
+end)
+
+local function steer(dt)
+	local go = awake() and os.clock() - wishAt < 0.5 and wish or Vector3.zero -- stop if they go quiet
+	if go.Magnitude < 0.05 then
+		setState("Idle")
+		return
+	end
+	setState("Chase")
+	local off = turnTo(go, dt, PILOT_TURN)
+	step(facingVector() * PILOT_SPEED * go.Magnitude * math.clamp(1.25 - off * 0.6, 0.15, 1) * dt)
+end
+
 ---------------------------------------------------------------- think
 setState("Idle")
 local sinceLook = 0
@@ -1372,11 +1456,15 @@ RunService.Heartbeat:Connect(function(dt)
 	if sinceLook > 0.25 then
 		sinceLook = 0
 		refreshFilter()
-		chooseTarget()
+		if not pilot then
+			chooseTarget()
+		end
 	end
 
 	if attack then
 		runAttack(dt)
+	elseif pilot then
+		steer(dt)
 	else
 		local _, r = nil, nil
 		if target then
@@ -1409,7 +1497,7 @@ RunService.Heartbeat:Connect(function(dt)
 	root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="Script" referent="RBX20"><Properties><string name="Name">MurkhideGame</string><ProtectedString name="Source"><![CDATA[-- Keeps players safe while they are on the title screen, and tells a player's client when Murkhide
+<Item class="Script" referent="RBX21"><Properties><string name="Name">MurkhideGame</string><ProtectedString name="Source"><![CDATA[-- Keeps players safe while they are on the title screen, and tells a player's client when Murkhide
 -- killed them so it can play the jumpscare. (MurkhideAI ignores anyone with a ForceField.)
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -1472,7 +1560,7 @@ playEvent.OnServerEvent:Connect(function(player)
 	end
 end)
 ]]></ProtectedString></Properties></Item>
-<Item class="Script" referent="RBX21"><Properties><string name="Name">MurkhideShop</string><ProtectedString name="Source"><![CDATA[-- Money, purchases, saving, and what every shop item does. All of it is decided here; the shop screen
+<Item class="Script" referent="RBX22"><Properties><string name="Name">MurkhideShop</string><ProtectedString name="Source"><![CDATA[-- Money, purchases, saving, and what every shop item does. All of it is decided here; the shop screen
 -- only asks. Attributes on each player: Bones (money), Has_<item> (how many they own), and Loaded
 -- (true once their save has been read, or reading it has failed).
 local Players = game:GetService("Players")
@@ -1738,7 +1826,7 @@ local function activate(player, item, tool)
 	local id = item.id
 	local now = os.clock()
 	local mine = ready[player]
-	if not mine or not body(player) or tool.Parent ~= player.Character or has(player, id) < 1 or now < (mine[id] or 0) then
+	if not mine or not body(player) or player:GetAttribute("View") or tool.Parent ~= player.Character or has(player, id) < 1 or now < (mine[id] or 0) then
 		return
 	end
 	if USE[id](player, tool) then
@@ -1919,6 +2007,13 @@ task.spawn(function()
 	end
 end)
 
+-- a monster round starts it at full health, so earlier wounds no longer count
+monster:GetAttributeChangedSignal("Controller"):Connect(function()
+	if monster:GetAttribute("Controller") ~= nil then
+		table.clear(hurtBy)
+	end
+end)
+
 local slain = false
 monsterHumanoid.HealthChanged:Connect(function(h)
 	if h <= 0 and not slain then
@@ -1946,8 +2041,244 @@ while task.wait(1) do
 	end
 end
 ]]></ProtectedString></Properties></Item>
+<Item class="Script" referent="RBX23"><Properties><string name="Name">MurkhideVersus</string><ProtectedString name="Source"><![CDATA[-- Monster rounds: every so often one player becomes Murkhide and hunts everyone else.
+-- This script runs the rounds. MurkhideAI moves the monster for whoever is named in its Controller
+-- attribute; MurkhideVersusGui is the screen and the controls.
+-- Attributes on the monster: Controller (UserId, nil when it hunts by itself), HideUntil, RoundEnds and
+-- NextRound (server times), PreyLeft, Ping (goes up each time the sonar fires), Result (text).
+-- Attributes on each player: View ("Monster" or "Caught", nil when playing normally).
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+
+---------------------------------------------------------------- tuning
+local MIN_PLAYERS = RunService:IsStudio() and 1 or 2 -- alone in Studio you can still try being the monster
+local BREAK_TIME = 60 -- seconds between rounds, while it hunts by itself
+local HIDE_TIME = 8 -- the monster is blind and frozen while the others run
+local ROUND_TIME = 120
+local PING_FIRST, PING_EVERY = 20, 25 -- sonar: everyone sees everyone for a moment
+local CATCH_REWARD = 150 -- bones to the monster, for each player caught
+local SURVIVE_REWARD = 200 -- bones to each player still alive at the end
+local SAFE_TIME = 5 -- seconds of safety when you come back after a round
+
+local monster = workspace:WaitForChild("Murkhide")
+local humanoid = monster:WaitForChild("Humanoid")
+local STASH = CFrame.new(0, 900, -6000) -- where the bodies of the monster and the caught wait
+
+local round = nil -- { pilot, prey = { [player] = true }, result }
+local turns = {} -- how many times each player has been the monster
+
+local function now()
+	return workspace:GetServerTimeNow()
+end
+local function body(player)
+	local c = player.Character
+	local h = c and c:FindFirstChildOfClass("Humanoid")
+	local r = c and c:FindFirstChild("HumanoidRootPart")
+	if h and r and h.Health > 0 then
+		return c, h, r
+	end
+	return nil
+end
+local function reward(player, amount)
+	if player.Parent and player:GetAttribute("Loaded") then
+		player:SetAttribute("Bones", (player:GetAttribute("Bones") or 0) + amount)
+	end
+end
+
+---------------------------------------------------------------- putting bodies away and bringing them back
+local function stash(player)
+	local c, h, r = body(player)
+	if not c then
+		return
+	end
+	h:UnequipTools()
+	if not c:FindFirstChild("RoundShield") then
+		local shield = Instance.new("ForceField")
+		shield.Name = "RoundShield"
+		shield.Visible = false
+		shield.Parent = c
+	end
+	r.Anchored = true
+	c:PivotTo(STASH * CFrame.new(math.random(-40, 40), 0, math.random(-40, 40)))
+end
+
+local function release(player)
+	player:SetAttribute("View", nil)
+	local c, _, r = body(player)
+	local shield = c and c:FindFirstChild("RoundShield")
+	if not shield then
+		return
+	end
+	local spawn = workspace:FindFirstChildOfClass("SpawnLocation")
+	local at = spawn and spawn.Position or Vector3.zero
+	c:PivotTo(CFrame.new(at + Vector3.new(math.random(-4, 4), 4, math.random(-4, 4))))
+	r.Anchored = false
+	task.delay(SAFE_TIME, function()
+		-- a new round may have begun and want the shield kept
+		if not player:GetAttribute("View") then
+			shield:Destroy()
+		end
+	end)
+end
+
+---------------------------------------------------------------- rounds
+local function playing()
+	local list = {}
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("Playing") and body(p) then
+			table.insert(list, p)
+		end
+	end
+	return list
+end
+
+local function countPrey()
+	local n = 0
+	for _ in round.prey do
+		n += 1
+	end
+	monster:SetAttribute("PreyLeft", n)
+	return n
+end
+
+local function caught(player)
+	if not round or not round.prey[player] then
+		return
+	end
+	round.prey[player] = nil
+	player:SetAttribute("View", "Caught")
+	reward(round.pilot, CATCH_REWARD)
+	if countPrey() == 0 then
+		round.result = "EVERYONE WAS CAUGHT"
+	end
+end
+
+-- whoever has had the fewest turns goes next
+local function choosePilot(list)
+	local least, pool = math.huge, {}
+	for _, p in list do
+		local n = turns[p] or 0
+		if n < least then
+			least, pool = n, {}
+		end
+		if n == least then
+			table.insert(pool, p)
+		end
+	end
+	return pool[math.random(#pool)]
+end
+
+local function playRound(list)
+	local pilot = choosePilot(list)
+	turns[pilot] = (turns[pilot] or 0) + 1
+	round = { pilot = pilot, prey = {}, result = nil }
+	for _, p in list do
+		if p ~= pilot then
+			round.prey[p] = true
+		end
+	end
+	countPrey()
+	local hideUntil = now() + HIDE_TIME
+	local ends = hideUntil + ROUND_TIME
+	local nextPing = hideUntil + PING_FIRST
+	monster:SetAttribute("NextRound", nil)
+	monster:SetAttribute("Result", nil)
+	monster:SetAttribute("HideUntil", hideUntil)
+	monster:SetAttribute("RoundEnds", ends)
+	pilot:SetAttribute("View", "Monster")
+	stash(pilot)
+	humanoid.Health = humanoid.MaxHealth
+	monster:SetAttribute("Controller", pilot.UserId) -- MurkhideAI hands over and goes home
+
+	while not round.result do
+		task.wait(0.1)
+		if round.result then
+			break
+		elseif humanoid.Health <= 0 then
+			round.result = "MURKHIDE WAS KILLED"
+		elseif not pilot.Parent or not body(pilot) then
+			round.result = "THE MONSTER GAVE UP"
+		elseif now() >= ends then
+			round.result = "TIME IS UP"
+		elseif now() >= nextPing then
+			nextPing += PING_EVERY
+			monster:SetAttribute("Ping", (monster:GetAttribute("Ping") or 0) + 1)
+		end
+	end
+
+	local done = round
+	round = nil
+	for p in done.prey do
+		reward(p, SURVIVE_REWARD)
+	end
+	monster:SetAttribute("Controller", nil)
+	monster:SetAttribute("HideUntil", nil)
+	monster:SetAttribute("RoundEnds", nil)
+	monster:SetAttribute("Result", done.result)
+	for _, p in Players:GetPlayers() do
+		if p:GetAttribute("View") then
+			release(p)
+		end
+	end
+end
+
+---------------------------------------------------------------- players
+local function onPlayer(player)
+	local function onCharacter(character)
+		local h = character:WaitForChild("Humanoid", 10)
+		if not h or not character:WaitForChild("HumanoidRootPart", 10) then
+			return
+		end
+		h.Died:Connect(function()
+			caught(player)
+		end)
+		if player:GetAttribute("View") == "Caught" then
+			task.wait(0.2) -- after Roblox has put the new body on its spawn
+			if player.Character == character and player:GetAttribute("View") == "Caught" then
+				stash(player)
+			end
+		end
+	end
+	player.CharacterAdded:Connect(onCharacter)
+	if player.Character then
+		onCharacter(player.Character)
+	end
+end
+Players.PlayerAdded:Connect(onPlayer)
+for _, p in Players:GetPlayers() do
+	task.spawn(onPlayer, p)
+end
+Players.PlayerRemoving:Connect(function(p)
+	turns[p] = nil
+	if round and round.prey[p] then
+		round.prey[p] = nil
+		if countPrey() == 0 then
+			round.result = "NOBODY IS LEFT"
+		end
+	end
+end)
+
+---------------------------------------------------------------- the clock
+local nextRound = nil
+while true do
+	task.wait(0.25)
+	local list = playing()
+	if #list < MIN_PLAYERS then
+		if nextRound then
+			nextRound = nil
+			monster:SetAttribute("NextRound", nil)
+		end
+	elseif not nextRound then
+		nextRound = now() + BREAK_TIME
+		monster:SetAttribute("NextRound", nextRound)
+	elseif now() >= nextRound and humanoid.Health > 0 then
+		playRound(list)
+		nextRound = nil
+	end
+end
+]]></ProtectedString></Properties></Item>
 </Item>
-<Item class="StarterPlayer" referent="RBX27"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX26"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX23"><Properties><string name="Name">MurkhideClient</string><ProtectedString name="Source"><![CDATA[-- Builds Murkhide on this client and animates it: breathing, watching, running, attacking, dying.
+<Item class="StarterPlayer" referent="RBX30"><Properties><string name="Name">StarterPlayer</string></Properties><Item class="StarterPlayerScripts" referent="RBX29"><Properties><string name="Name">StarterPlayerScripts</string></Properties><Item class="LocalScript" referent="RBX25"><Properties><string name="Name">MurkhideClient</string><ProtectedString name="Source"><![CDATA[-- Builds Murkhide on this client and animates it: breathing, watching, running, attacking, dying.
 -- Where it goes and who it hits is decided by ServerScriptService.MurkhideAI.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -2199,7 +2530,7 @@ end
 RunService.RenderStepped:Connect(update)
 model:SetAttribute("Ready", true)
 ]]></ProtectedString></Properties></Item>
-<Item class="LocalScript" referent="RBX24"><Properties><string name="Name">MurkhideHorror</string><ProtectedString name="Source"><![CDATA[-- Title screen, jumpscares, night mood, sound and HUD. Everything here is local to this player.
+<Item class="LocalScript" referent="RBX26"><Properties><string name="Name">MurkhideHorror</string><ProtectedString name="Source"><![CDATA[-- Title screen, jumpscares, night mood, sound and HUD. Everything here is local to this player.
 -- The scares use the real 3D monster: it is borrowed from the map for a moment and posed on a dark
 -- private stage far away, in front of the camera.
 local Players = game:GetService("Players")
@@ -2727,7 +3058,48 @@ local function ambush()
 	resume(0.35)
 end
 
+-- monster rounds: the camera follows Murkhide while you are it, or after it has caught you
+local watching = false
+local normalMin, normalMax = player.CameraMinZoomDistance, player.CameraMaxZoomDistance
+local function renderWatch(view)
+	if not watching then
+		watching = true
+		player.CameraMaxZoomDistance = 24
+		player.CameraMinZoomDistance = 15
+	end
+	if camera.CameraSubject ~= monsterRoot then
+		camera.CameraSubject = monsterRoot
+	end
+	hud.Visible = false
+	beam.Brightness, glow.Brightness = 0, 0
+	camera.FieldOfView = 75
+	local m = view == "Monster" -- it sees in the dark
+	Lighting.Ambient = m and Color3.fromRGB(150, 105, 100) or Color3.fromRGB(100, 105, 120)
+	Lighting.OutdoorAmbient = Lighting.Ambient
+	grade.TintColor = m and Color3.fromRGB(255, 170, 155) or WHITE
+	setEdges(m and RED or BLACK, 0.4)
+end
+local function stopWatching()
+	watching = false
+	player.CameraMinZoomDistance = normalMin
+	player.CameraMaxZoomDistance = normalMax
+	local humanoid = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		camera.CameraSubject = humanoid
+	end
+	hud.Visible = true
+	nightLight()
+	newRun()
+end
+
 local function renderGame(t, dt)
+	local view = player:GetAttribute("View")
+	if view then
+		renderWatch(view)
+		return
+	elseif watching then
+		stopWatching()
+	end
 	local character = player.Character
 	local root = character and character:FindFirstChild("HumanoidRootPart")
 	local head = character and character:FindFirstChild("Head")
@@ -2907,7 +3279,7 @@ end)
 -- lets another script start the game without a click
 player:GetAttributeChangedSignal("StartMurkhide"):Connect(begin)
 ]]></ProtectedString></Properties></Item>
-<Item class="LocalScript" referent="RBX25"><Properties><string name="Name">MurkhideShopGui</string><ProtectedString name="Source"><![CDATA[-- The shop screen and the item hotbar. Press B or tap SHOP; press 1-6 or tap a slot to use an item.
+<Item class="LocalScript" referent="RBX27"><Properties><string name="Name">MurkhideShopGui</string><ProtectedString name="Source"><![CDATA[-- The shop screen and the item hotbar. Press B or tap SHOP; press 1-6 or tap a slot to use an item.
 -- Prices and items come from ReplicatedStorage.MurkhideItems; the server decides every purchase.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -3290,8 +3662,9 @@ local beam = torch:WaitForChild("SpotLight")
 local flood = make("SpotLight", { Name = "Flood", Range = 60, Angle = 140, Brightness = 0, Color = Color3.fromRGB(255, 246, 228), Shadows = false, Face = Enum.NormalId.Front }, torch)
 
 RunService.RenderStepped:Connect(function()
-	-- hidden on the title screen and during jumpscares, when the camera is scripted
-	local playing = player:GetAttribute("Playing") == true and camera.CameraType ~= Enum.CameraType.Scriptable
+	-- hidden on the title screen and during jumpscares, when the camera is scripted, and while you are
+	-- the monster or watching it
+	local playing = player:GetAttribute("Playing") == true and not player:GetAttribute("View") and camera.CameraType ~= Enum.CameraType.Scriptable
 	if gui.Enabled ~= playing then
 		gui.Enabled = playing
 		if playing then
@@ -3308,6 +3681,215 @@ RunService.RenderStepped:Connect(function()
 	local id = held and held:GetAttribute("Item")
 	for _, s in slots do
 		s.stroke.Color = s.item.id == id and GOLD or DEEP
+	end
+end)
+]]></ProtectedString></Properties></Item>
+<Item class="LocalScript" referent="RBX28"><Properties><string name="Name">MurkhideVersusGui</string><ProtectedString name="Source"><![CDATA[-- Monster rounds on this screen: the round clock, the sonar, and the controls for whoever is the monster.
+-- The camera and the light for it are in MurkhideHorror; the rounds are in ServerScriptService.MurkhideVersus.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local SoundService = game:GetService("SoundService")
+local UserInputService = game:GetService("UserInputService")
+local Debris = game:GetService("Debris")
+
+local player = Players.LocalPlayer
+local camera = workspace.CurrentCamera
+local control = ReplicatedStorage:WaitForChild("MurkhideControl")
+local monster = workspace:WaitForChild("Murkhide")
+local monsterRoot = monster:WaitForChild("Root")
+
+local GOTHIC, PLAIN = Enum.Font.GrenzeGotisch, Enum.Font.SpecialElite
+local BONE, RED, INK = Color3.fromRGB(232, 222, 200), Color3.fromRGB(215, 28, 20), Color3.fromRGB(18, 12, 12)
+local CYAN = Color3.fromRGB(60, 220, 255)
+local PING_SHOWS = 3 -- seconds the sonar keeps people lit
+local SEND_EVERY = 0.05
+
+local function make(class, props, parent)
+	local o = Instance.new(class)
+	for k, v in props do
+		o[k] = v
+	end
+	o.Parent = parent
+	return o
+end
+local function text(props, parent)
+	props.BackgroundTransparency = 1
+	props.Font = props.Font or PLAIN
+	props.TextColor3 = props.TextColor3 or BONE
+	props.AnchorPoint = props.AnchorPoint or Vector2.new(0.5, 0)
+	local label = make("TextLabel", props, parent)
+	make("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1.5, Transparency = 0.3 }, label)
+	return label
+end
+local function tween(o, time, goal)
+	TweenService:Create(o, TweenInfo.new(time, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+end
+local function play(file, speed, volume)
+	local s = make("Sound", { SoundId = "rbxasset://sounds/" .. file, PlaybackSpeed = speed, Volume = volume }, SoundService)
+	s:Play()
+	Debris:AddItem(s, 6)
+end
+local function clock(s)
+	s = math.max(0, math.ceil(s))
+	return string.format("%d:%02d", s // 60, s % 60)
+end
+local function now()
+	return workspace:GetServerTimeNow()
+end
+
+---------------------------------------------------------------- interface
+local gui = make("ScreenGui", { Name = "MurkhideVersus", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 60, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, Enabled = false }, player:WaitForChild("PlayerGui"))
+local blind = make("Frame", { Name = "Blind", Size = UDim2.fromScale(1, 1), BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Visible = false }, gui)
+local count = text({ Text = "", Font = GOTHIC, TextSize = 90, Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.new(1, 0, 0, 100), TextColor3 = RED, ZIndex = 2 }, blind)
+text({ Text = "They are running. You wake up in", TextSize = 20, TextWrapped = true, Position = UDim2.new(0.5, 0, 0.5, -40), Size = UDim2.new(0.9, 0, 0, 30), ZIndex = 2 }, blind)
+local status = text({ Name = "Status", Text = "", TextSize = 20, Position = UDim2.new(0.5, 0, 0, 98), Size = UDim2.new(0.9, 0, 0, 24), ZIndex = 3 }, gui)
+local banner = text({ Name = "Banner", Text = "", Font = GOTHIC, TextScaled = true, TextColor3 = RED, TextTransparency = 1, Position = UDim2.fromScale(0.5, 0.2), Size = UDim2.new(0.9, 0, 0, 64), ZIndex = 4 }, gui)
+local detail = text({ Name = "Detail", Text = "", TextSize = 18, TextWrapped = true, TextTransparency = 1, Position = UDim2.new(0.5, 0, 0.2, 68), Size = UDim2.new(0.88, 0, 0, 44), ZIndex = 4 }, gui)
+local shown = 0
+local function announce(big, small, hold)
+	shown += 1
+	local mine = shown
+	banner.Text, detail.Text = big, small
+	banner.TextTransparency, detail.TextTransparency = 0, 0
+	task.delay(hold, function()
+		if mine == shown then
+			tween(banner, 0.6, { TextTransparency = 1 })
+			tween(detail, 0.6, { TextTransparency = 1 })
+		end
+	end)
+end
+
+---------------------------------------------------------------- being the monster
+local function controlling()
+	return monster:GetAttribute("Controller") == player.UserId
+end
+local function flatLook()
+	local l = camera.CFrame.LookVector
+	local f = Vector3.new(l.X, 0, l.Z)
+	return f.Magnitude > 0.01 and f.Unit or Vector3.new(0, 0, -1)
+end
+local function attack(kind)
+	if gui.Enabled and controlling() and now() >= (monster:GetAttribute("HideUntil") or 0) then
+		control:FireServer(kind, flatLook()) -- it strikes where you are looking
+	end
+end
+
+local pad = make("Frame", { Name = "Attacks", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.42, 0), Size = UDim2.fromOffset(84, 252), BackgroundTransparency = 1, Visible = false, ZIndex = 3 }, gui)
+make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }, pad)
+local buttons = {}
+for i, a in { { "Swipe", "click" }, { "Bite", "E" }, { "Lunge", "Q" } } do
+	local b = make("TextButton", { Name = a[1], LayoutOrder = i, Text = a[1], Font = GOTHIC, TextSize = 28, TextColor3 = BONE, BackgroundColor3 = INK, BackgroundTransparency = 0.15, Size = UDim2.fromOffset(84, 76) }, pad)
+	make("UICorner", { CornerRadius = UDim.new(0, 10) }, b)
+	make("UIStroke", { Color = RED, Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, b)
+	if UserInputService.KeyboardEnabled then
+		text({ Text = a[2], TextSize = 13, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -4), Size = UDim2.new(1, 0, 0, 14) }, b)
+	end
+	b.Activated:Connect(function()
+		attack(a[1])
+	end)
+	buttons[a[1]] = b
+end
+UserInputService.InputBegan:Connect(function(input, used)
+	if used then
+		return
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
+		attack("Swipe")
+	elseif input.KeyCode == Enum.KeyCode.E or input.KeyCode == Enum.KeyCode.ButtonX then
+		attack("Bite")
+	elseif input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.ButtonL2 then
+		attack("Lunge")
+	end
+end)
+
+---------------------------------------------------------------- sonar
+local function glow(target)
+	local h = make("Highlight", { FillColor = CYAN, OutlineColor = CYAN, FillTransparency = 0.45, DepthMode = Enum.HighlightDepthMode.AlwaysOnTop, Adornee = target }, workspace)
+	tween(h, PING_SHOWS, { FillTransparency = 1, OutlineTransparency = 1 })
+	Debris:AddItem(h, PING_SHOWS)
+end
+monster:GetAttributeChangedSignal("Ping"):Connect(function()
+	if not gui.Enabled then
+		return
+	end
+	play("electronicpingshort.wav", 0.5, 1.5)
+	local wave = make("Part", { Name = "Sonar", Shape = Enum.PartType.Ball, Size = Vector3.one * 4, CFrame = monsterRoot.CFrame, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false, Material = Enum.Material.ForceField, Color = CYAN }, workspace)
+	tween(wave, 1.6, { Size = Vector3.one * 320, Transparency = 1 })
+	Debris:AddItem(wave, 1.7)
+	if not controlling() then
+		glow(monster)
+	end
+	for _, p in Players:GetPlayers() do
+		if p ~= player and p.Character and p:GetAttribute("Playing") and not p:GetAttribute("View") then
+			glow(p.Character)
+		end
+	end
+end)
+
+---------------------------------------------------------------- round news
+local function news()
+	if monster:GetAttribute("Controller") == nil then
+		return
+	elseif controlling() then
+		announce("YOU ARE MURKHIDE", "Catch them all before the time runs out.", 3)
+	elseif player:GetAttribute("Playing") then
+		announce("MONSTER ROUND", "One of you is Murkhide now. Run and hide.", 3.5)
+	end
+	play("swordlunge.wav", 0.28, 1.4)
+end
+monster:GetAttributeChangedSignal("Controller"):Connect(news)
+monster:GetAttributeChangedSignal("Result"):Connect(function()
+	local result = monster:GetAttribute("Result")
+	if result then
+		announce(result, "It hunts by itself again.", 3.5)
+	end
+end)
+
+---------------------------------------------------------------- every frame
+local sent = 0
+RunService.RenderStepped:Connect(function(dt)
+	-- hidden on the title screen and during jumpscares, when the camera is scripted
+	gui.Enabled = player:GetAttribute("Playing") == true and camera.CameraType ~= Enum.CameraType.Scriptable
+	local t = now()
+	local mine = controlling()
+	local hideUntil, ends, nextRound = monster:GetAttribute("HideUntil"), monster:GetAttribute("RoundEnds"), monster:GetAttribute("NextRound")
+	local hiding = hideUntil ~= nil and t < hideUntil
+
+	blind.Visible = mine and hiding
+	pad.Visible = mine and not hiding
+	if hiding then
+		count.Text = tostring(math.ceil(hideUntil - t))
+	end
+
+	if ends then
+		local left = monster:GetAttribute("PreyLeft") or 0
+		if mine then
+			status.Text = left .. " left to catch   " .. clock(ends - t)
+		elseif player:GetAttribute("View") == "Caught" then
+			status.Text = "Caught. Watching Murkhide   " .. clock(ends - t)
+		elseif hiding then
+			status.Text = "It wakes up in " .. math.ceil(hideUntil - t)
+		else
+			status.Text = "Survive   " .. clock(ends - t)
+		end
+	elseif nextRound then
+		status.Text = "Monster round in " .. clock(nextRound - t)
+	else
+		status.Text = ""
+	end
+
+	if mine then
+		local wait = (monster:GetAttribute("LungeReady") or 0) - t
+		buttons.Lunge.Text = wait > 0 and tostring(math.ceil(wait)) or "Lunge"
+		buttons.Lunge.BackgroundTransparency = wait > 0 and 0.6 or 0.15
+		sent += dt
+		if sent >= SEND_EVERY then
+			sent = 0
+			-- your own body is put away, but its humanoid still reads keys, thumbstick and gamepad
+			local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			control:FireServer("Move", h and h.MoveDirection or Vector3.zero)
+		end
 	end
 end)
 ]]></ProtectedString></Properties></Item>
