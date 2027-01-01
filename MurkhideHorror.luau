@@ -25,6 +25,7 @@ local camera = workspace.CurrentCamera
 local playEvent = ReplicatedStorage:WaitForChild("MurkhidePlay")
 local scareEvent = ReplicatedStorage:WaitForChild("MurkhideScare")
 local Sculptor = require(ReplicatedStorage:WaitForChild("MurkhideSculptor"))
+local Dance = require(ReplicatedStorage:WaitForChild("MurkhideDance"))
 local monster = workspace:WaitForChild("Murkhide")
 local monsterRoot = monster:WaitForChild("Root")
 
@@ -137,6 +138,16 @@ local function nightLight()
 	Lighting.OutdoorAmbient = Color3.fromRGB(34 * NIGHT_LEVEL, 40 * NIGHT_LEVEL, 54 * NIGHT_LEVEL)
 	atmosphere.Density = 0.34
 	grade.Contrast, grade.Saturation, grade.TintColor = 0.06, -0.25, WHITE
+end
+
+-- bright noon, from behind the camera, for the car dance
+local function dayLight()
+	Lighting.ClockTime = 13
+	Lighting.GeographicLatitude = 45
+	Lighting.Brightness = 2.6
+	Lighting.Ambient, Lighting.OutdoorAmbient = Color3.fromRGB(150, 150, 155), Color3.fromRGB(150, 150, 155)
+	atmosphere.Density = 0
+	grade.Contrast, grade.Saturation, grade.TintColor = 0.05, 0.1, WHITE
 end
 
 ---------------------------------------------------------------- the stage
@@ -327,6 +338,21 @@ local fill = make("UIGradient", { Rotation = 90 }, button)
 local edge = make("UIStroke", { Color = Color3.fromRGB(255, 70, 50), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, button)
 local pulse = make("UIScale", {}, button)
 text({ Text = "PLAY", Font = GOTHIC, Size = UDim2.fromScale(0.8, 0.86), Position = UDim2.fromScale(0.5, 0.48), ZIndex = 7 }, button)
+-- plays the car dance; hidden until the dance has been built
+local danceButton = make("TextButton", {
+	Name = "DanceButton",
+	Text = "",
+	AutoButtonColor = false,
+	AnchorPoint = Vector2.new(0.5, 0.5),
+	BackgroundColor3 = Color3.fromRGB(24, 14, 14),
+	BackgroundTransparency = 0.15,
+	BorderSizePixel = 0,
+	Visible = false,
+	ZIndex = 6,
+}, menu)
+make("UICorner", { CornerRadius = UDim.new(0, 4) }, danceButton)
+local danceEdge = make("UIStroke", { Color = Color3.fromRGB(170, 12, 10), Thickness = 2, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }, danceButton)
+text({ Text = "BAM BAM", Font = GOTHIC, Size = UDim2.fromScale(0.8, 0.8), Position = UDim2.fromScale(0.5, 0.48), ZIndex = 7 }, danceButton)
 local warning = text({ Text = "Headphones on. Loud, sudden jumpscares.", TextTransparency = 0.25, ZIndex = 6 }, menu)
 
 local portrait = true
@@ -336,13 +362,15 @@ local function layout()
 	if portrait then
 		titleBox.Position, titleBox.Size = UDim2.fromScale(0.5, 0.17), UDim2.fromScale(0.94, 0.15)
 		tagline.Position, tagline.Size = UDim2.fromScale(0.5, 0.25), UDim2.new(0.84, 0, 0, 17)
-		button.Position, button.Size = UDim2.fromScale(0.5, 0.82), UDim2.new(0.66, 0, 0, 78)
-		warning.Position, warning.Size = UDim2.fromScale(0.5, 0.915), UDim2.new(0.84, 0, 0, 15)
+		button.Position, button.Size = UDim2.fromScale(0.5, 0.77), UDim2.new(0.66, 0, 0, 78)
+		danceButton.Position, danceButton.Size = UDim2.new(0.5, 0, 0.77, 72), UDim2.new(0.5, 0, 0, 46)
+		warning.Position, warning.Size = UDim2.fromScale(0.5, 0.94), UDim2.new(0.84, 0, 0, 15)
 	else
 		titleBox.Position, titleBox.Size = UDim2.fromScale(0.28, 0.32), UDim2.fromScale(0.48, 0.34)
 		tagline.Position, tagline.Size = UDim2.fromScale(0.28, 0.5), UDim2.new(0.4, 0, 0, 20)
-		button.Position, button.Size = UDim2.fromScale(0.28, 0.69), UDim2.new(0.26, 0, 0.17, 0)
-		warning.Position, warning.Size = UDim2.fromScale(0.28, 0.86), UDim2.new(0.36, 0, 0, 16)
+		button.Position, button.Size = UDim2.fromScale(0.28, 0.66), UDim2.new(0.26, 0, 0.16, 0)
+		danceButton.Position, danceButton.Size = UDim2.fromScale(0.28, 0.815), UDim2.new(0.2, 0, 0.1, 0)
+		warning.Position, warning.Size = UDim2.fromScale(0.28, 0.92), UDim2.new(0.36, 0, 0, 16)
 	end
 end
 layout()
@@ -372,7 +400,8 @@ local function clock(s)
 end
 
 ---------------------------------------------------------------- state
-local mode = "loading" -- loading, menu, scare, game
+local mode = "loading" -- loading, menu, dance, scare, game
+local danceAt = 0
 local busy = true -- the title, a scare or the death screen is up
 local torch = make("Part", { Name = "Torch", Size = V(0.2, 0.2, 0.2), Transparency = 1, Anchored = true, CanCollide = false, CanQuery = false, CanTouch = false }, stage)
 local beam = make("SpotLight", { Range = 60, Angle = 85, Brightness = 0, Color = Color3.fromRGB(255, 240, 214), Shadows = true, Face = Enum.NormalId.Front }, torch)
@@ -587,6 +616,8 @@ RunService:BindToRenderStep("MurkhideHorror", Enum.RenderPriority.Camera.Value +
 	local t = os.clock()
 	if mode == "menu" then
 		renderMenu(t, dt)
+	elseif mode == "dance" then
+		Dance.Render(t - danceAt, camera)
 	elseif mode == "scare" then
 		renderScare(t)
 	elseif mode == "game" then
@@ -676,6 +707,64 @@ mode = "menu"
 hideControls(true)
 menu.Visible = true
 dark(0, 1.6)
+
+-- the car dance; a click or key after the first moment ends it early
+local skip = false
+local function dance()
+	if mode ~= "menu" or not danceButton.Visible then
+		return
+	end
+	mode = "loading"
+	play("switch.wav", 0.8, 1)
+	dark(1)
+	menu.Visible = false
+	wind.Volume = 0
+	setEdges(BLACK, 0)
+	dayLight()
+	local shown = pcall(function()
+		Dance.Start(gui)
+		danceAt = os.clock()
+		Dance.Render(0, camera)
+	end)
+	if shown then
+		skip = false
+		mode = "dance"
+		dark(0)
+		repeat
+			task.wait()
+		until skip or os.clock() - danceAt > Dance.LENGTH
+	end
+	mode = "loading"
+	dark(1)
+	pcall(Dance.Stop)
+	setEdges(BLACK, 0.5)
+	wind.Volume = 0.35
+	nextFlash = os.clock() + 3
+	menu.Visible = true
+	mode = "menu"
+	dark(0, 0.8)
+end
+danceButton.Activated:Connect(dance)
+danceButton.MouseEnter:Connect(function()
+	tween(danceEdge, 0.15, { Thickness = 4 })
+	play("switch.wav", 0.5, 0.5)
+end)
+danceButton.MouseLeave:Connect(function()
+	tween(danceEdge, 0.15, { Thickness = 2 })
+end)
+UserInputService.InputBegan:Connect(function(input)
+	local kind = input.UserInputType
+	if mode == "dance" and os.clock() - danceAt > 1 and (kind == Enum.UserInputType.MouseButton1 or kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.Gamepad1) then
+		skip = true
+	end
+end)
+task.spawn(function() -- built while you look at the title
+	local ok, problem = pcall(Dance.Prepare)
+	danceButton.Visible = ok
+	if not ok then
+		warn("Murkhide: the car dance is off: " .. tostring(problem))
+	end
+end)
 
 local pressed = false
 local function begin()
