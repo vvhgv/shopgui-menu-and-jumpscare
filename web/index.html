@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Murkhide human check</title>
+<meta name="claude:search" content="A short browser horror game dressed as an 'are you human?' check. The player ticks a box, picks the picture tiles where something is watching, and gets a loud jumpscare from a horned monster. Dark night forest with a blood-red moon. A spooky fake captcha, not a real security check.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Grenze+Gotisch:wght@600&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+:root{--night:#0b0d16;--bone:#e2d6be;--red:#d3241b;--mud:#17130f}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;color-scheme:dark;background:var(--night);color:var(--bone);font:17px/1.45 "Special Elite","Courier New",monospace;overflow-x:clip}
+#scene{position:fixed;inset:0;width:100%;height:100%}
+#beast{transform-box:fill-box;transform-origin:50% 18%;transition:transform 1.2s ease-in}
+main{position:relative;min-height:100%;display:flex;flex-direction:column;justify-content:space-between;gap:24px;padding:28px 16px;max-width:1240px;margin:auto}
+h1{font:600 clamp(44px,9vw,84px)/.95 "Grenze Gotisch",Georgia,serif;margin:0;text-align:center}
+header p{margin:8px 0 0;text-align:center}
+#card{width:min(100%,400px);margin:0 auto;background:var(--mud);border:2px solid #4a3a2c;border-radius:6px;padding:16px;box-shadow:0 18px 50px #000c}
+button{font:inherit;color:inherit;cursor:pointer;border-radius:4px}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#tick{display:flex;align-items:center;gap:16px;width:100%;min-height:64px;background:none;border:0;padding:0;text-align:left;font-size:20px}
+#tick i{flex:none;width:38px;height:38px;border:3px solid var(--bone);border-radius:4px;background:#000}
+#tick:hover i{background:#3c0b08}
+#card h2{font:inherit;font-size:19px;margin:0 0 12px}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+#grid button{position:relative;padding:0;border:0;aspect-ratio:1;overflow:hidden;background:#000}
+#grid svg{display:block;width:100%;height:100%}
+#grid [aria-pressed=true]{box-shadow:0 0 0 4px var(--red)}
+#grid [aria-pressed=true]::after{content:"";position:absolute;inset:0;background:#d3241b55}
+.go{width:100%;min-height:50px;margin-top:12px;background:#a3150f;color:#fff;border:0;font-size:19px}
+.go:hover{background:#bf1d15}
+#msg{min-height:1.45em;margin:10px 0 0}
+.note{font-size:14px;margin:12px 0 0;padding-top:10px;border-top:1px solid #4a3a2c}
+#scare{position:fixed;inset:0;z-index:9;background:#200302;overflow:hidden}
+#scare svg{--s:min(135vw,125vh);position:absolute;width:var(--s);height:var(--s);left:calc(50% - var(--s)/2);top:calc(50% - var(--s)/2);animation:lunge .16s ease-out,shake .09s .16s 22 alternate}
+@keyframes lunge{from{transform:scale(.15)}}
+@keyframes shake{from{transform:translate(-9px,5px) rotate(-1.5deg) scale(1.04)}to{transform:translate(9px,-6px) rotate(1.5deg) scale(1.1)}}
+@media(min-width:900px){main{display:grid;grid-template-columns:420px 1fr;align-content:center}header,#card{grid-column:1}h1,header p{text-align:left}#card{margin:0}h1{font-size:60px;white-space:nowrap}main{gap:16px;padding-block:16px}#grid{width:min(100%,46vh);margin:auto}}
+@media(prefers-reduced-motion:reduce){#beast{transition:none}#scare svg{animation:none}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<linearGradient id="bone" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d9c9a6"/><stop offset=".55" stop-color="#8d7455"/><stop offset="1" stop-color="#33231a"/></linearGradient>
+<linearGradient id="horn" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#15100d"/><stop offset="1" stop-color="#6b523b"/></linearGradient>
+<radialGradient id="eye"><stop stop-color="#fff3c4"/><stop offset=".3" stop-color="#ff5a2b"/><stop offset="1" stop-color="#7a0a05" stop-opacity="0"/></radialGradient>
+<symbol id="face" viewBox="0 0 400 440">
+<path fill="url(#horn)" d="M138 130C70 120 18 78 30 4c22 46 62 62 124 84zM262 130c68-10 120-52 108-126-22 46-62 62-124 84z"/>
+<path fill="url(#horn)" d="M120 168C74 172 42 150 30 118c30 18 62 18 100 12zM280 168c46 4 78-18 90-50-30 18-62 18-100 12z"/>
+<path fill="#120606" d="M112 230l20 150q68 76 136 0l20-150z"/>
+<path fill="#7c100b" d="M150 320q50-30 100 0l-14 66q-36 30-72 0z"/>
+<path fill="url(#bone)" d="M200 62c62 0 100 40 100 98 0 34-14 52-22 82l-12 52-20-16-12 20-16-18-18 22-18-22-16 18-12-20-20 16-12-52c-8-30-22-48-22-82 0-58 38-98 100-98z"/>
+<path fill="#2a1a13" opacity=".55" d="M200 62c62 0 100 40 100 98 0 34-14 52-22 82l-12 52-20-16c10-60 4-150-46-216z"/>
+<path fill="url(#bone)" d="M118 268c0 90 24 156 82 160 58-4 82-70 82-160l-20 82-14-22-12 34-16-24-20 30-20-30-16 24-12-34-14 22z"/>
+<path fill="#f0e6cd" d="M134 282l9 48 12-46zM160 278l8 62 14-54zM190 290l10 54 10-54zM218 286l14 54 8-62zM245 284l12 46 9-48z"/>
+<path fill="#0a0303" d="M118 150q42-6 68 34-16 36-50 26-24-18-18-60zM282 150q-42-6-68 34 16 36 50 26 24-18 18-60zM200 206l16 40-16-8-16 8z"/>
+<circle cx="152" cy="184" r="26" fill="url(#eye)"/><circle cx="248" cy="184" r="26" fill="url(#eye)"/>
+<path fill="none" stroke="#2a1a13" stroke-width="4" d="M196 66l-10 30 12 18-8 26M132 226l14 22-4 20M270 120l-16 12 2 14"/>
+</symbol>
+</defs>
+</svg>
+
+<svg id="scene" viewBox="0 0 1000 1000" preserveAspectRatio="xMidYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#05060c"/><stop offset=".6" stop-color="#1b1c2b"/><stop offset="1" stop-color="#4b2428"/></linearGradient>
+<linearGradient id="moon" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#eb7846"/><stop offset="1" stop-color="#6e0e08"/></linearGradient>
+</defs>
+<rect width="1000" height="1000" fill="url(#sky)"/>
+<circle cx="560" cy="380" r="200" fill="#c82814" opacity=".18"/><circle cx="560" cy="380" r="160" fill="url(#moon)"/>
+<g id="far" fill="#2a2029"></g>
+<path fill="#1c161d" d="M0 720q260-70 520-20t480-30v330H0z"/>
+<g id="beast">
+<path fill="#0c090b" d="M545 470c-70 4-96 50-104 120-10 70-44 130-50 200l24-20 8 30 16-34 14 24c4-50 22-90 36-120-4 80-20 170-22 270h50l38-170 40 170h50c-4-100-20-190-24-270 16 30 32 70 36 120l14-24 16 34 8-30 24 20c-6-70-40-130-50-200-8-70-34-116-124-120z"/>
+<use href="#face" x="460" y="370" width="180" height="198"/>
+</g>
+<g id="near" fill="#07070b"></g>
+<path fill="#07070b" d="M0 900q240-50 500-14t500-16v130H0z"/>
+</svg>
+
+<main>
+<header><h1>Are you human?</h1><p id="sub">Something in the Murk wants to check.</p></header>
+<section id="card">
+<div id="one"><button id="tick"><i></i>I am not a bot</button></div>
+<div id="two" hidden><h2 id="ask" tabindex="-1">Tap every square where something is watching you.</h2><div id="grid"></div><button class="go" id="check">Check</button></div>
+<div id="three" hidden><h2 id="end" tabindex="-1">Verified. You are human.</h2><p>Bots don't jump.</p><button class="go" id="again">Try it again</button></div>
+<p id="msg" role="status"></p>
+<p class="note">Loud, sudden jumpscare ahead. This is a horror game, not a real security check.</p>
+</section>
+</main>
+<div id="scare" hidden><svg viewBox="0 0 400 440" role="img" aria-label="The Murkhide lunges at you, screaming"><use href="#face"/></svg></div>
+
+<script src="scream.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i),ROUNDS=2;
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]]}return a};
+
+// Forest: each tree is [x, width, top]
+const tree=([x,w,y])=>`<path d="M${x} 1000l${w*.3} ${y-1000}-${w*1.6}-90 ${w*1.9} 50 ${w*.3}-130 ${w*.35} 150 ${w*1.7}-80-${w*1.5} 130 ${w*.3} ${1000-y-30}z"/>`;
+$('far').innerHTML=[[90,18,420],[220,14,500],[350,16,450],[700,15,470],[810,18,430],[930,14,500]].map(tree).join('');
+$('near').innerHTML=[[10,46,330],[170,30,480],[800,34,440],[925,48,300]].map(tree).join('');
+
+// Picture tiles. Each scene gets w = true when something is watching.
+const eyes=(x,y,s=1)=>`<g fill="#ff5a2b"><ellipse cx="${x-6*s}" cy="${y}" rx="${3.4*s}" ry="${2.3*s}"/><ellipse cx="${x+6*s}" cy="${y}" rx="${3.4*s}" ry="${2.3*s}"/></g>`;
+const ground='<path fill="#14100e" d="M0 80q50-10 100 0v20H0z"/>';
+const SCENES=[
+ ['Trees',w=>`<g fill="#0b0a0f"><path d="M14 100l4-96h10l4 96zM44 100l3-96h9l3 96zM76 100l2-96h12l4 96z"/></g>${ground}${w?eyes(67,48,.9):''}`],
+ ['Cabin window',w=>`<path fill="#2b1c14" d="M0 0h100v100H0z"/><path stroke="#1a100b" stroke-width="2" d="M0 20h100M0 40h100M0 60h100M0 80h100"/><path fill="#c98a35" d="M26 22h48v52H26z"/>${w?'<path fill="#1a0c08" d="M36 74c0-20 4-28 14-28s14 8 14 28zM40 50l-8-16 14 12zM60 50l8-16-14 12z"/>'+eyes(50,56,.8):''}<path fill="none" stroke="#120a06" stroke-width="4" d="M26 22h48v52H26zM50 22v52M26 46h48"/>`],
+ ['Gravestone',w=>`${w?'<path fill="#07060a" d="M62 84c-2-26 4-40 14-40s16 14 14 40zM68 48l-8-14 14 10zM84 48l8-14-14 10z"/>'+eyes(77,54,.8):''}<path fill="#686570" d="M26 86V44q0-20 20-20t20 20v42z"/><path fill="#45424d" d="M56 86V28q10 4 10 16v42z"/><path stroke="#2c2a33" stroke-width="3" d="M42 38v20M35 45h14"/>${ground}`],
+ ['Open door',w=>`<path fill="#3a2a20" d="M0 0h100v100H0z"/><path fill="#040304" d="M28 12h38v88H28z"/><path fill="#5d4029" d="M66 12l20 8v80l-20 0z"/><circle cx="71" cy="58" r="2" fill="#c9a04e"/>${w?eyes(46,36,.9):''}`],
+ ['Well',w=>`<path fill="#3b2a1e" d="M24 30h5v40h-5zM71 30h5v40h-5z"/><path fill="#57301f" d="M14 32l36-20 36 20z"/><path fill="#5b5862" d="M20 62h60v28H20z"/><path fill="#3e3b46" d="M58 62h22v28H58z"/><ellipse cx="50" cy="62" rx="30" ry="7" fill="#050507"/>${w?'<path fill="#0b0809" d="M38 64c0-14 4-20 12-20s12 6 12 20zM42 48l-8-10 12 6zM58 48l8-10-12 6z"/>'+eyes(50,54,.8):''}${ground}`]
+];
+const tile=(s,w)=>`<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" fill="#252738"/>${SCENES[s][1](w)}</svg>`;
+
+let round=0,answer=[],timer=0;
+// Sound is unlocked by the first tap; phones refuse to play it otherwise.
+let ac,clip;
+function unlock(){
+  try{
+    ac??=new (window.AudioContext||window.webkitAudioContext)();
+    ac.resume();
+    if(!clip&&window.SCREAM)ac.decodeAudioData(Uint8Array.from(atob(SCREAM),c=>c.charCodeAt(0)).buffer,b=>clip=b,()=>{});
+  }catch{}
+}
+function thud(at=0){
+  if(!ac)return;
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime+at;
+  o.frequency.setValueAtTime(95,t);o.frequency.exponentialRampToValueAtTime(38,t+.18);
+  g.gain.setValueAtTime(.7,t);g.gain.exponentialRampToValueAtTime(.001,t+.3);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+.32);
+}
+function scream(){if(!ac||!clip)return;const s=ac.createBufferSource();s.buffer=clip;s.connect(ac.destination);s.start()}
+const closer=n=>$('beast').style.transform=`scale(${1+n*.32})`;
+const show=id=>['one','two','three'].forEach(i=>$(i).hidden=i!==id);
+
+function deal(){
+  const count=3+(Math.random()*2|0);
+  answer=shuffle([...Array(9).keys()].map(i=>i<count));
+  const kinds=shuffle([...Array(9).keys()].map(i=>i%SCENES.length));
+  $('grid').innerHTML=answer.map((w,i)=>`<button aria-pressed="false" aria-label="Square ${i+1}: ${SCENES[kinds[i]][0].toLowerCase()}${w?', with glowing eyes':''}">${tile(kinds[i],w)}</button>`).join('');
+}
+$('tick').onclick=()=>{unlock();thud();thud(.28);closer(1);deal();show('two');$('msg').textContent='';$('ask').focus()};
+$('grid').onclick=e=>{const b=e.target.closest('button');if(b)b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true')};
+$('check').onclick=()=>{
+  if(timer)return;
+  unlock();
+  const ok=[...$('grid').children].every((b,i)=>(b.getAttribute('aria-pressed')==='true')===answer[i]);
+  thud();thud(.28);
+  if(!ok){$('msg').textContent='Wrong. Look again, it moved.';deal();return}
+  if(++round<ROUNDS){closer(1+round);$('msg').textContent='Good. It came closer. Once more.';deal();return}
+  $('msg').textContent='Checking. Hold still...';
+  $('check').disabled=true;
+  [.9,1.7].forEach(t=>{thud(t);thud(t+.28)});
+  timer=setTimeout(()=>{
+    $('scare').hidden=false;scream();
+    timer=setTimeout(()=>{$('scare').hidden=true;timer=0;closer(0);$('check').disabled=false;$('msg').textContent='';$('sub').textContent='It knows your face now.';show('three');$('end').focus()},2300);
+  },2600);
+};
+$('again').onclick=()=>{round=0;$('sub').textContent='Something in the Murk wants to check.';show('one');$('tick').focus()};
+}
+</script>
+</body>
+</html>
