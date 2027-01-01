@@ -2,7 +2,7 @@
 import sys, numpy as np
 from scipy.signal import butter, sosfilt, fftconvolve
 from scipy.io import wavfile
-from cut import AT, TOTAL
+from cut import AT, SPANS, TOTAL
 from cut import STEPS
 SR = 48000; rng = np.random.default_rng(13); N = int(TOTAL*SR); dry = np.zeros((N, 2)); wet = np.zeros((N, 2))
 T = lambda d: np.arange(int(d*SR))/SR
@@ -119,5 +119,7 @@ ir = np.stack([noise(2.6), noise(2.6)], 1)*np.exp(-T(2.6)*2.4)[:, None]; ir = lp
 mix = dry+np.stack([fftconvolve(wet[:, i], ir[:, i])[:N] for i in (0, 1)], 1)*.8
 for z in (AT["gone"],): i = int(z*SR); mix[i:i+int(1.2*SR)] *= .25  # the air drops out after the scream
 mix = np.tanh(mix*1.25)*.94; mix[-int(.4*SR):] *= np.linspace(1, 0, int(.4*SR))[:, None]
-wavfile.write(sys.argv[1], SR, (mix*32767).astype(np.int16))
-rms = [float(np.sqrt((mix[i:i+5*SR]**2).mean()).round(3)) for i in range(0, N, 5*SR)]; print(TOTAL, rms)
+cuts = []
+for a, b in SPANS: # short ramps so the edit does not click
+    x = mix[int(round(a*24))*SR//24:int(round(b*24))*SR//24].copy(); r = np.linspace(0, 1, 240)[:, None]; x[:240] *= r; x[-240:] *= r[::-1]; cuts.append(x)
+mix = np.concatenate(cuts); wavfile.write(sys.argv[1], SR, (mix*32767).astype(np.int16)); print("seconds:", len(mix)/SR)

@@ -1,6 +1,6 @@
 # لا تُضِئ
 
-A 95-second found-footage horror short starring Murkhide, made entirely from code.
+A one-minute found-footage horror short starring Murkhide, made entirely from code.
 
 ```
 pip install bpy scipy scikit-image opencv-python-headless pillow

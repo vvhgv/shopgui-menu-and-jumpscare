@@ -2,7 +2,7 @@
 import os, subprocess, sys
 import cv2, numpy as np
 from PIL import Image, ImageDraw, ImageFont
-from cut import AT, SEQ, TOTAL
+from cut import AT, KEEP, SEQ, SPANS
 HERE = os.path.dirname(os.path.abspath(__file__)); FPS, W, Hh = 24, 1280, 720; src = sys.argv[1]; rng = np.random.default_rng(2)
 FONT = lambda s: ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSansMono-Bold.ttf", s); F1 = FONT(26)
 yy, xx = np.mgrid[0:Hh, 0:W].astype(np.float32); R = np.hypot((xx-W/2)/(W/2), (yy-Hh/2)/(Hh/2))
@@ -24,6 +24,7 @@ def over(a, b): return a*(1-b[..., 3:])+b[..., :3]*b[..., 3:]
 def near(t, *at): return max([max(0., 1-abs(t-x)/w) for x, w in at]+[0.])
 A = AT; GL = [(A["hall"], .25), (A["hall"]+6.2, .15), (A["cellar"], .16), (A["night"], .2), (A["night"]+6.9, .12), (A["night"]+9.05, .12), (A["night"]+11.95, .3), (A["night"]+15.8, .4),
      (A["behind"], .15), (A["behind"]+10.0, .1), (A["behind"]+11, .25), (A["fallen"], .4), (A["fallen"]+9, .12), (A["fallen"]+12, .5)]
+GL += [(a, .14) for a, _ in SPANS[1:14]] # the tape skips at every cut
 def frame(i):
     t = i/FPS; name, s0, d = next(x for x in SEQ[::-1] if t >= x[1]-1e-6); u = t-s0
     if name in CARD:
@@ -55,5 +56,5 @@ if "--still" in sys.argv:
     Image.fromarray(np.concatenate([np.concatenate(fs[i:i+3], 1) for i in range(0, len(fs), 3)])).save(sys.argv[3])
 else:
     ff = subprocess.Popen(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{Hh}", "-r", str(FPS), "-i", "-", "-i", sys.argv[2], "-c:v", "libx264", "-preset", "medium", "-crf", "23", "-maxrate", "6M", "-bufsize", "12M", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", sys.argv[3]], stdin=subprocess.PIPE)
-    for i in range(int(round(TOTAL*FPS))): ff.stdin.write(frame(i).tobytes())
+    for i in [i for a, b in SPANS for i in range(int(round(a*FPS)), int(round(b*FPS)))]: ff.stdin.write(frame(i).tobytes())
     ff.stdin.close(); sys.exit(ff.wait())
