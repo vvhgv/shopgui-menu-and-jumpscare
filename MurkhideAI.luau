@@ -15,7 +15,7 @@ local LEASH = 220 -- furthest it will stray from home
 local RUN_SPEED = 14.5 -- players run at 16
 local WALK_SPEED = 7
 local TURN_SPEED = 3.4 -- radians a second
-local SPAWN_GRACE = 5 -- seconds a fresh character is ignored
+local SPAWN_GRACE = 8 -- seconds a fresh character is ignored (the death scare is still on screen)
 local STOP_DISTANCE = 6
 -- while a player is the monster
 local PILOT_SPEED = 18
