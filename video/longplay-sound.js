@@ -1,0 +1,8 @@
+// node longplay-sound.js <from> <to>   the game's sounds for that stretch, as the plan logged them
+const { chromium } = require('playwright'), fs = require('fs'); (async () => {
+  const [a, b] = process.argv.slice(2).map(Number), br = await chromium.launch(), p = await br.newPage(); p.on('pageerror', e => { console.log('ERR', e.message); process.exitCode = 1; });
+  await p.goto('http://localhost:8124/horror-game/index.html?film=3'); const pl = JSON.parse(fs.readFileSync('work10/plan.json')), ok = ['pickup', 'power', 'click', 'step', 'growl', 'heart', 'scream', 'creak'];
+  const r = await p.evaluate(async ([log, a, b]) => { const sr = 44100, c = new OfflineAudioContext(1, sr * (b - a + 3), sr), s = SFX.make(c, c.destination); for (const [n, t, v] of log) v == null ? s[n](t - a) : s[n](v, t - a); const d = (await c.startRendering()).getChannelData(0), u = new Uint8Array(d.buffer); let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(o); }, [pl.sounds.filter(e => ok.includes(e[0]) && e[1] >= a && e[1] < b), a, b]);
+  fs.writeFileSync(`work10/sfx_${a}.raw`, Buffer.from(r, 'base64'));
+  if (!a) { const q = await p.evaluate(async () => { const c = new OfflineAudioContext(1, 44100 * 64, 44100), g = SFX.make(c, c.destination).ambience(0); const d = (await c.startRendering()).getChannelData(0), u = new Uint8Array(d.buffer); let o = ''; for (let i = 0; i < u.length; i += 32768) o += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(o); }); fs.writeFileSync('work10/amb.raw', Buffer.from(q, 'base64')); }
+  await br.close(); })();

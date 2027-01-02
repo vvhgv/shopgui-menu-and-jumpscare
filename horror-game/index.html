@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Murkhide</title>
+<meta name="claude:search" content="A first-person 3D horror game called Murkhide. Explore a dark, decaying house by flashlight, find five fuses, power the exit door and get out before a horned monster catches you. Has jumpscares, loud sounds, keyboard, mouse and touch controls, and a short cartoon video about how it was made.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;overflow:hidden;background:#050404;color:#e9dfcc;color-scheme:dark;font:18px/1.45 'Alegreya Sans',system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block}
+#dark{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 42%,#000c 100%)}
+#danger{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 190px 30px #8d0f08}
+#flash{position:fixed;inset:0;background:#000;pointer-events:none;opacity:0}
+.hud{position:fixed;inset:0;pointer-events:none;padding:calc(18px + env(safe-area-inset-top)) calc(22px + env(safe-area-inset-right)) 22px calc(22px + env(safe-area-inset-left));visibility:hidden;text-shadow:0 1px 4px #000}
+.play .hud{visibility:visible}
+#fuses{display:flex;gap:9px}#fuses i{width:13px;height:32px;border:1.5px solid #a9987a;border-radius:4px;opacity:.6}#fuses i.on{background:#ff7b2e;border-color:#ffc79b;opacity:1;box-shadow:0 0 14px #ff6a1a}
+#goal{margin-top:8px}
+#say{position:absolute;left:0;right:0;top:64%;text-align:center;font-size:25px;opacity:0;transition:opacity .5s;padding:0 24px}
+#stam{position:absolute;left:50%;bottom:calc(26px + env(safe-area-inset-bottom));width:210px;height:5px;margin-left:-105px;background:#fff2;opacity:0;transition:opacity .4s}#stam b{display:block;height:100%;background:#e9dfcc}
+#dot{position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:#fff8}
+#arrow{position:absolute;left:50%;top:22px;margin-left:-13px;width:26px;height:30px;background:#7dff9a;clip-path:polygon(50% 0,100% 100%,50% 76%,0 100%);display:none}
+.menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:center;gap:12px;padding:24px clamp(24px,7vw,110px);background:linear-gradient(90deg,#050404f0,#05040499 45%,transparent 75%);overflow:auto}
+.play .menu{display:none}
+h1{font:400 clamp(74px,13vw,168px)/.85 'Pirata One',serif;color:#e9dfcc}
+#sub{max-width:25em;font-size:20px;min-height:3em}
+button{font:700 20px 'Alegreya Sans',system-ui,sans-serif;min-height:50px;padding:0 26px;border:0;border-radius:3px;cursor:pointer;color:#170502;background:#ff7b2e}
+button:hover{background:#ffa165}button:focus-visible{outline:3px solid #fff;outline-offset:3px}button.alt{background:#2b211ce6;color:#e9dfcc}button.alt:hover{background:#463730}
+.row{display:flex;flex-wrap:wrap;gap:12px}
+.keys{font-size:16px;color:#c4b69c;max-width:31em}
+#film{position:fixed;inset:0;background:#000;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:16px}#film video{width:100%;max-height:82vh}
+.touch{position:fixed;display:none;width:78px;height:78px;border-radius:50%;padding:0;font-size:16px;background:#e9dfcc2b;color:#fff;bottom:calc(30px + env(safe-area-inset-bottom))}.touch:hover{background:#e9dfcc2b}
+#bRun{right:26px}#bLight{right:116px}#stick{position:fixed;width:120px;height:120px;margin:-60px;border-radius:50%;border:2px solid #fff5;display:none;pointer-events:none}#stick b{position:absolute;left:36px;top:36px;width:44px;height:44px;border-radius:50%;background:#fff6}
+.hastouch.play .touch{display:block}
+@media(max-height:500px){h1{font-size:64px}#sub{min-height:0;font-size:17px}.menu{gap:8px}}
+@media(max-width:600px){.menu{justify-content:flex-end;background:linear-gradient(0deg,#050404f5 35%,#05040466 70%,transparent)}}
+</style></head><body>
+<canvas id="view"></canvas><div id="dark"></div><div id="danger"></div>
+<div class="hud"><div id="fuses"></div><p id="goal"></p><div id="arrow"></div><div id="dot"></div><p id="say" role="status"></p><div id="stam"><b></b></div></div>
+<button class="touch" id="bRun">Run</button><button class="touch" id="bLight">Light</button><div id="stick"><b></b></div>
+<div id="flash"></div>
+<main class="menu"><h1 id="title">Murkhide</h1>
+<p id="sub">Find five fuses, power the exit door and get out of the house. You are not alone in here.</p>
+<div class="row"><button id="go">Loading…</button><button id="watch" class="alt">Watch the video</button></div>
+<p class="keys" id="keys">Move with WASD or arrows. Look with the mouse. Hold Shift to run, F for the light, Esc to pause. It hears running and sees your light. Loud jumpscares and flickering light: headphones on, if you dare.</p></main>
+<div id="film"><video controls playsinline preload="none" src="video.mp4"></video><button id="shut" class="alt">Back to the game</button></div>
+<script src="three.min.js"></script><script src="sfx.js"></script><script src="monster.js"></script><script src="game.js"></script>
+</body></html>
