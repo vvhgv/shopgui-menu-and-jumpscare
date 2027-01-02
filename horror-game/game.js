@@ -198,6 +198,6 @@ $('bRun').addEventListener('pointerdown', () => I.run = true); for (const n of [
 $('go').onclick = begin; const vid = document.querySelector('#film video'); $('watch').onclick = () => { $('film').style.display = 'flex'; vid.play().catch(() => { }); }; $('shut').onclick = () => { vid.pause(); $('film').style.display = 'none'; };
 
 reset(); hud(); $('go').textContent = 'Enter the house';
-window.GAME = { G, P, B, I, step, begin, reset, flow, at, mid, cell, N, C, sees, catchPlayer, get fuses() { return fuses; }, get exit() { return exit; }, get bulbs() { return bulbs; }, set snd(v) { snd = v; }, scene, cam, beast };
+window.GAME = { G, P, B, I, step, begin, reset, flow, at, mid, cell, N, C, sees, catchPlayer, get fuses() { return fuses; }, get exit() { return exit; }, get bulbs() { return bulbs; }, set snd(v) { snd = v; }, set seed(v) { seed = v; }, end, scene, cam, beast };
 if (!FILM) { let last = 0; const loop = t => { requestAnimationFrame(loop); const dt = Math.min(.05, (t - last) / 1000 || 0); last = t; if (G.mode !== 'pause') step(dt); }; requestAnimationFrame(loop); }
 }
